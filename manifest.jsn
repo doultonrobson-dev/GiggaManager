@@ -1,0 +1,16 @@
+{
+  "name": "The Shades | Gig & Production Hub",
+  "short_name": "The Shades",
+  "description": "Gig calendar, booking CRM, ZAR financial planner, invoices, and poster studio for The Shades, Doulton Gill & Danny Shade.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='36' fill='%230f172a'/%3E%3Ctext x='96' y='118' font-family='sans-serif' font-weight='900' font-size='78' fill='%23f59e0b' text-anchor='middle'%3ETS%3C/text%3E%3C/svg%3E",
+      "sizes": "192x192",
+      "type": "image/svg+xml"
+    }
+  ]
+}
