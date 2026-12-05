@@ -1,0 +1,561 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>The Shades | Gig & Production Hub</title>
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#0f172a" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- TOP HEADER -->
+  <header class="topbar">
+    <div class="brand-title">
+      <span class="badge-gold">THE SHADES</span>
+      <h1>Gig & Production Hub</h1>
+    </div>
+    <div class="auth-controls">
+      <span id="userRoleBadge" class="role-pill guest">Guest View</span>
+      <button id="btnGoogleLogin" class="btn btn-gold btn-sm">Band Login</button>
+      <button id="btnLogout" class="btn btn-ghost btn-sm hidden">Sign Out</button>
+    </div>
+  </header>
+
+  <!-- BAND NAVIGATION TABS (HIDDEN FOR GUESTS) -->
+  <nav id="bandNav" class="nav-tabs hidden">
+    <button class="nav-btn active" data-tab="calendarTab">Calendar</button>
+    <button class="nav-btn" data-tab="pipelineTab">
+      Leads & Gigs <span id="followupBadge" class="pill-count hidden">0</span>
+    </button>
+    <button class="nav-btn" data-tab="inquiriesTab">
+      Inquiries <span id="inquiryBadge" class="pill-count hidden">0</span>
+    </button>
+    <button class="nav-btn" data-tab="venuesTab">Venues</button>
+    <button class="nav-btn" data-tab="brandTab">Brand & Settings</button>
+  </nav>
+
+  <!-- GUEST BANNER -->
+  <section id="guestBanner" class="guest-banner">
+    <div>
+      <strong>Live Availability & Booking Portal</strong>
+      <p>Check open dates for <em>The Shades</em>, <em>Doulton Gill</em>, or <em>Danny Shade</em>—tap any date to request a booking.</p>
+    </div>
+    <button id="btnOpenInquiry" class="btn btn-gold">+ Request a Booking</button>
+  </section>
+
+  <!-- ALERT BAR FOR BAND MEMBERS -->
+  <div id="bandAlertBar" class="alert-bar hidden"></div>
+
+  <main class="container">
+    <!-- TAB 1: SHARED CALENDAR -->
+    <section id="calendarTab" class="tab-panel active">
+      <div class="panel-header">
+        <div class="month-nav">
+          <button id="prevMonth" class="btn btn-ghost btn-sm">&larr;</button>
+          <h2 id="currentMonthLabel">Month Year</h2>
+          <button id="nextMonth" class="btn btn-ghost btn-sm">&rarr;</button>
+        </div>
+        <div class="calendar-actions">
+          <select id="actFilter" class="input-sm">
+            <option value="ALL">All Acts</option>
+            <option value="The Shades">The Shades (Duo)</option>
+            <option value="Doulton Gill">Doulton Gill (Solo)</option>
+            <option value="Danny Shade">Danny Shade (Solo)</option>
+          </select>
+          <button id="btnNewGigCal" class="btn btn-gold btn-sm hidden">+ Add Gig / Block</button>
+        </div>
+      </div>
+
+      <div class="legend">
+        <span><i class="dot dot-shades"></i> The Shades</span>
+        <span><i class="dot dot-doulton"></i> Doulton Gill</span>
+        <span><i class="dot dot-danny"></i> Danny Shade</span>
+        <span><i class="dot dot-blocked"></i> Unavailable</span>
+      </div>
+
+      <div class="calendar-grid-header">
+        <div>Sun</div><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div>
+      </div>
+      <div id="calendarGrid" class="calendar-grid"></div>
+
+      <h3 class="sub-heading">Upcoming Schedule</h3>
+      <div id="upcomingList" class="card-list"></div>
+    </section>
+
+    <!-- TAB 2: LEADS & GIG CRM PIPELINE (BAND ONLY) -->
+    <section id="pipelineTab" class="tab-panel hidden">
+      <div class="panel-header">
+        <h2>Leads, Calls & ZAR Financials</h2>
+        <button id="btnNewGigPipe" class="btn btn-gold">+ New Lead / Gig</button>
+      </div>
+      <div class="filter-row">
+        <select id="statusFilter" class="input-sm">
+          <option value="ACTIVE">Active (Leads, Quoted & Booked)</option>
+          <option value="FOLLOWUP">Follow-Up Due / Overdue</option>
+          <option value="Lead">1. New / Cold Lead</option>
+          <option value="Contacted">2. Contacted (Waiting)</option>
+          <option value="Quoted">3. Quoted</option>
+          <option value="Booked">4. Booked (Confirmed)</option>
+          <option value="Completed">5. Completed</option>
+          <option value="Cancelled">6. Lost / Cancelled</option>
+        </select>
+        <input type="search" id="searchGigs" class="input-sm" placeholder="Search venue, area, client..." />
+      </div>
+      <div id="pipelineList" class="card-list"></div>
+    </section>
+
+    <!-- TAB 3: GUEST INQUIRIES INBOX (BAND ONLY) -->
+    <section id="inquiriesTab" class="tab-panel hidden">
+      <div class="panel-header">
+        <h2>Incoming Guest Booking Inquiries</h2>
+      </div>
+      <div id="inquiriesList" class="card-list"></div>
+    </section>
+
+    <!-- TAB 4: VENUE & AREA DIRECTORY (BAND ONLY) -->
+    <section id="venuesTab" class="tab-panel hidden">
+      <div class="panel-header">
+        <h2>Saved Venues & Areas</h2>
+        <button id="btnNewVenue" class="btn btn-gold btn-sm">+ Add Venue</button>
+      </div>
+      <div id="venuesList" class="card-list"></div>
+    </section>
+
+    <!-- TAB 5: BRAND KIT (LOGOS) & INVOICE SETTINGS (BAND ONLY) -->
+    <section id="brandTab" class="tab-panel hidden">
+      <div class="grid-2">
+        <div class="card">
+          <h3>Brand & Venue Logo Manager</h3>
+          <p class="muted">Upload logos anytime. Images auto-compress so they sync across both phones and PC instantly.</p>
+          <form id="logoUploadForm" class="stack-form">
+            <label>Logo Label / Venue Name</label>
+            <input type="text" id="logoName" placeholder="e.g. The Shades Main, Doulton Gill, Tzaneen Country Lodge" required />
+            <label>Logo Category</label>
+            <select id="logoCategory">
+              <option value="shades">The Shades (Master Production Logo)</option>
+              <option value="doulton">Doulton Gill (Solo Logo)</option>
+              <option value="danny">Danny Shade (Solo Logo)</option>
+              <option value="venue">Venue / Client Logo</option>
+            </select>
+            <label>Choose PNG / JPG File</label>
+            <input type="file" id="logoFile" accept="image/*" required />
+            <button type="submit" class="btn btn-gold">Upload & Sync Logo</button>
+          </form>
+          <div id="logoGallery" class="logo-grid"></div>
+        </div>
+
+        <div class="card">
+          <h3>Invoice & Banking Details (ZAR)</h3>
+          <p class="muted">Auto-fills onto every Booking Confirmation & Invoice.</p>
+          <form id="settingsForm" class="stack-form">
+            <label>Business / Production Header Name</label>
+            <input type="text" id="setBizName" placeholder="The Shades Live Music & Production" />
+            <label>Contact Phone / WhatsApp</label>
+            <input type="text" id="setPhone" placeholder="e.g. 082 000 0000" />
+            <label>Contact Email</label>
+            <input type="email" id="setEmail" placeholder="bookings@..." />
+            <label>Bank Name</label>
+            <input type="text" id="setBank" placeholder="e.g. Capitec / FNB" />
+            <label>Account Holder Name</label>
+            <input type="text" id="setAccHolder" placeholder="Doulton Robson / The Shades" />
+            <label>Account Number & Branch Code</label>
+            <input type="text" id="setAccNum" placeholder="Acc: 1234567890 | Branch: 470010" />
+            <label>Default Fuel Rate (ZAR per km)</label>
+            <input type="number" step="0.1" id="setFuelRate" placeholder="e.g. 3.20" />
+            <label>Standard Booking Terms</label>
+            <textarea id="setTerms" rows="3" placeholder="50% deposit secures the date. Balance payable on or before performance date via EFT or Cash."></textarea>
+            <button type="submit" class="btn btn-gold">Save Settings</button>
+          </form>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- MODAL 1: GIG / CRM / FINANCIAL EDITOR -->
+  <div id="gigModal" class="modal hidden">
+    <div class="modal-content modal-lg">
+      <div class="modal-header">
+        <h3 id="gigModalTitle">Gig / Lead Details</h3>
+        <button class="btn-close" data-close="gigModal">&times;</button>
+      </div>
+      <form id="gigForm" class="stack-form">
+        <input type="hidden" id="gigId" />
+        <div id="auditTrailBanner" class="audit-banner hidden"></div>
+        <div id="readOnlyNotice" class="warning-banner hidden">
+          Read-Only Mode: This is your brother's solo gig. You can view all details and post comments below, but only he can edit the gig fields.
+        </div>
+
+        <fieldset id="gigFieldset" class="clean-fieldset">
+          <div class="grid-3">
+            <div>
+              <label>Act / Booking Type *</label>
+              <select id="gigAct" required>
+                <option value="The Shades">The Shades (Duo)</option>
+                <option value="Doulton Gill">Doulton Gill (Solo)</option>
+                <option value="Danny Shade">Danny Shade (Solo)</option>
+                <option value="Unavailable">Unavailable / Blocked Date</option>
+              </select>
+            </div>
+            <div>
+              <label>Pipeline Status *</label>
+              <select id="gigStatus" required>
+                <option value="Lead">1. New / Cold Lead</option>
+                <option value="Contacted">2. Contacted (Waiting)</option>
+                <option value="Quoted">3. Quoted</option>
+                <option value="Booked">4. Booked (Confirmed)</option>
+                <option value="Completed">5. Completed</option>
+                <option value="Cancelled">6. Lost / Cancelled</option>
+              </select>
+            </div>
+            <div>
+              <label>Gig Date *</label>
+              <input type="date" id="gigDate" required />
+            </div>
+          </div>
+
+          <div class="grid-3">
+            <div>
+              <label>Venue Name *</label>
+              <input type="text" id="gigVenue" list="savedVenuesDatalist" placeholder="Venue or Private Residence" required />
+              <datalist id="savedVenuesDatalist"></datalist>
+            </div>
+            <div>
+              <label>Area / Town *</label>
+              <input type="text" id="gigArea" placeholder="e.g. Modjadjiskloof, Tzaneen, Pretoria" required />
+            </div>
+            <div>
+              <label>Public Calendar Privacy</label>
+              <select id="gigPublicPrivacy">
+                <option value="show_venue">Show Venue & Area to Guests</option>
+                <option value="area_only">Show Area Only (Hide Venue Name)</option>
+                <option value="busy_only">Show as "Booked / Busy" Only</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="grid-3">
+            <div>
+              <label>Client / Contact Name</label>
+              <input type="text" id="gigClient" placeholder="Contact person" />
+            </div>
+            <div>
+              <label>Phone / WhatsApp</label>
+              <input type="tel" id="gigPhone" placeholder="e.g. 0821234567" />
+            </div>
+            <div>
+              <label>Next Follow-Up Date</label>
+              <input type="date" id="gigFollowUp" />
+            </div>
+          </div>
+
+          <div class="grid-3">
+            <div>
+              <label>Load-In / Soundcheck</label>
+              <input type="text" id="gigLoadIn" placeholder="e.g. 16:30" />
+            </div>
+            <div>
+              <label>Start Time</label>
+              <input type="time" id="gigStartTime" />
+            </div>
+            <div>
+              <label>Set Structure / Duration</label>
+              <input type="text" id="gigDuration" placeholder="e.g. 3 x 45 min sets" />
+            </div>
+          </div>
+
+          <h4 class="section-divider">ZAR Financials, Travel & Sound Planner</h4>
+          <div class="grid-4">
+            <div>
+              <label>Quoted Fee (R)</label>
+              <input type="number" id="finFee" value="0" min="0" step="50" />
+            </div>
+            <div>
+              <label>Deposit Required (R)</label>
+              <input type="number" id="finDeposit" value="0" min="0" step="50" />
+            </div>
+            <div>
+              <label>Deposit Paid?</label>
+              <select id="finDepositPaid">
+                <option value="No">No - Pending</option>
+                <option value="Yes">Yes - Paid</option>
+                <option value="N/A">No Deposit Needed</option>
+              </select>
+            </div>
+            <div>
+              <label>Payment Method</label>
+              <select id="finPayMethod">
+                <option value="EFT">EFT</option>
+                <option value="Cash">Cash</option>
+                <option value="Yoco">Yoco / Card</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="grid-4">
+            <div>
+              <label>Round-Trip Distance (km)</label>
+              <input type="number" id="finKm" value="0" min="0" />
+            </div>
+            <div>
+              <label>Fuel Cost (R) <small id="fuelHint"></small></label>
+              <input type="number" id="finFuel" value="0" min="0" step="10" />
+            </div>
+            <div>
+              <label>Sound / PA Setup</label>
+              <select id="finSoundType">
+                <option value="Own JBL Rig">Own JBL Rig</option>
+                <option value="Gauteng Rig">Gauteng Rig</option>
+                <option value="Hired Sound (e.g. Varkie)">Hired Sound (e.g. Varkie)</option>
+                <option value="Venue House PA">Venue House PA</option>
+              </select>
+            </div>
+            <div>
+              <label>Sound Hire Cost (R)</label>
+              <input type="number" id="finSoundCost" value="0" min="0" step="50" />
+            </div>
+          </div>
+
+          <div class="grid-4">
+            <div>
+              <label>Tolls / Travel Extras (R)</label>
+              <input type="number" id="finTolls" value="0" min="0" step="10" />
+            </div>
+            <div>
+              <label>Accommodation / Other (R)</label>
+              <input type="number" id="finOtherCost" value="0" min="0" step="50" />
+            </div>
+            <div>
+              <label>Duo Split % (Doulton)</label>
+              <input type="number" id="finSplitPct" value="50" min="0" max="100" />
+            </div>
+            <div class="profit-box">
+              <span id="calcNetProfit">Net Profit: R 0</span>
+              <small id="calcBalanceDue">Balance Due: R 0</small>
+              <small id="calcDuoSplit"></small>
+            </div>
+          </div>
+
+          <label>Pre-Gig Logistics & Planning Notes (Power, Gear, Setlist, Conversation Summary)</label>
+          <textarea id="gigNotes" rows="3" placeholder="e.g. Outdoor lapa, need 30m extension lead, client wants 80s rock + Afrikaans hits, check back Tuesday..."></textarea>
+
+          <div class="modal-footer">
+            <button type="button" id="btnOpenInvoice" class="btn btn-outline hidden">Invoice / Confirmation</button>
+            <button type="button" id="btnOpenPoster" class="btn btn-outline hidden">Make Poster</button>
+            <button type="button" id="btnDeleteGig" class="btn btn-danger hidden">Delete</button>
+            <button type="submit" id="btnSaveGig" class="btn btn-gold">Save Gig & Sync</button>
+          </div>
+        </fieldset>
+      </form>
+
+      <!-- CROSS-BROTHER COMMENT THREAD -->
+      <div id="commentsSection" class="comments-box hidden">
+        <h4>Activity & Brother Comments</h4>
+        <div id="commentsList" class="comments-list"></div>
+        <div class="comment-input-row">
+          <input type="text" id="newCommentText" placeholder="Add a quick note or comment for your brother..." />
+          <button type="button" id="btnPostComment" class="btn btn-gold btn-sm">Post</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 2: GUEST DYNAMIC BOOKING INQUIRY FORM -->
+  <div id="inquiryModal" class="modal hidden">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3>Request a Live Music Booking</h3>
+        <button class="btn-close" data-close="inquiryModal">&times;</button>
+      </div>
+      <form id="guestInquiryForm" class="stack-form">
+        <div class="grid-2">
+          <div>
+            <label>Preferred Date *</label>
+            <input type="date" id="inqDate" required />
+          </div>
+          <div>
+            <label>Which Act Are You Looking For? *</label>
+            <select id="inqAct" required>
+              <option value="The Shades">The Shades (2-Piece Duo)</option>
+              <option value="Doulton Gill">Doulton Gill (Solo)</option>
+              <option value="Danny Shade">Danny Shade (Solo)</option>
+              <option value="Unsure">Not Sure Yet / Advise Us</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div>
+            <label>Your Name *</label>
+            <input type="text" id="inqName" placeholder="Full Name" required />
+          </div>
+          <div>
+            <label>WhatsApp / Phone Number *</label>
+            <input type="tel" id="inqPhone" placeholder="e.g. 082 123 4567" required />
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div>
+            <label>Town / Area *</label>
+            <input type="text" id="inqArea" placeholder="e.g. Tzaneen, Modjadjiskloof, Pretoria" required />
+          </div>
+          <div>
+            <label>Venue Name (or Home Address Area) *</label>
+            <input type="text" id="inqVenue" placeholder="Venue name" required />
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div>
+            <label>Start Time *</label>
+            <input type="time" id="inqTime" required />
+          </div>
+          <div>
+            <label>Approximate Playing Duration *</label>
+            <select id="inqDuration" required>
+              <option value="2 Hours">2 Hours</option>
+              <option value="3 Hours (Standard)">3 Hours (Standard)</option>
+              <option value="4 Hours">4 Hours</option>
+              <option value="Full Day / Wedding Package">Full Day / Wedding Package</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div>
+            <label>Occasion Type *</label>
+            <select id="inqOccasion" required>
+              <option value="">-- Select Occasion --</option>
+              <option value="Bar / Restaurant">Bar / Restaurant</option>
+              <option value="Birthday">Birthday Party</option>
+              <option value="Wedding">Wedding</option>
+              <option value="Corporate">Corporate Function</option>
+              <option value="Festival / Market Day">Event / Festival / Market Day</option>
+              <option value="Other Function">Other Private Function</option>
+            </select>
+          </div>
+          <div>
+            <label>Sound / PA System Needed? *</label>
+            <select id="inqSound" required>
+              <option value="Yes - Bring Full PA">Yes, please bring your own PA system</option>
+              <option value="No - House PA Provided">No, venue has a sound system</option>
+              <option value="Unsure">Not sure</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- DYNAMIC OCCASION QUESTIONS CONTAINER -->
+        <div id="dynamicOccasionFields" class="dynamic-box hidden"></div>
+
+        <label>Any Extra Details or Song Requests?</label>
+        <textarea id="inqExtra" rows="2" placeholder="Tell us about the vibe, power availability, or special requests..."></textarea>
+
+        <button type="submit" class="btn btn-gold">Send Booking Inquiry</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 3: AUTO-FILL BOOKING CONFIRMATION & ZAR INVOICE -->
+  <div id="invoiceModal" class="modal hidden">
+    <div class="modal-content modal-lg">
+      <div class="modal-header no-print">
+        <h3>Booking Confirmation & ZAR Invoice</h3>
+        <button class="btn-close" data-close="invoiceModal">&times;</button>
+      </div>
+      <div id="invoicePrintable" class="invoice-sheet"></div>
+      <div class="modal-footer no-print">
+        <button id="btnDownloadInvoicePng" class="btn btn-outline">Download PNG (WhatsApp)</button>
+        <button id="btnPrintInvoice" class="btn btn-gold">Print / Save as PDF</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 4: THE SHADES POSTER STUDIO -->
+  <div id="posterModal" class="modal hidden">
+    <div class="modal-content modal-lg">
+      <div class="modal-header">
+        <h3>60-Second Poster Studio</h3>
+        <button class="btn-close" data-close="posterModal">&times;</button>
+      </div>
+      <div class="grid-2">
+        <div class="stack-form">
+          <label>Poster Format</label>
+          <select id="posterFormat">
+            <option value="portrait">Portrait (1080 x 1350 — WhatsApp / IG)</option>
+            <option value="square">Square (1080 x 1080 — Facebook / IG)</option>
+          </select>
+
+          <label>Select "The Shades" Master Logo</label>
+          <select id="posterShadesLogo"></select>
+
+          <label id="posterSoloLogoLabel" class="hidden">Select Solo Artist Logo</label>
+          <select id="posterSoloLogo" class="hidden"></select>
+
+          <label>Select Venue Logo (Optional)</label>
+          <select id="posterVenueLogo"></select>
+
+          <label>Upload Background Photo (From Phone/PC)</label>
+          <input type="file" id="posterBgUpload" accept="image/*" />
+
+          <div class="grid-2">
+            <div>
+              <label>Photo Zoom</label>
+              <input type="range" id="posterZoom" min="0.5" max="2.5" step="0.05" value="1" />
+            </div>
+            <div>
+              <label>Dark Overlay</label>
+              <input type="range" id="posterOverlay" min="0.1" max="0.85" step="0.05" value="0.45" />
+            </div>
+          </div>
+
+          <label>Headline / Act Name</label>
+          <input type="text" id="posterHeadline" />
+
+          <label>Venue & Area Line</label>
+          <input type="text" id="posterVenueText" />
+
+          <label>Date & Time Line</label>
+          <input type="text" id="posterDateText" />
+
+          <label>Entry / Promo Tagline</label>
+          <input type="text" id="posterTagline" placeholder="e.g. FREE ENTRY • LIVE MUSIC • BOOKINGS: 082..." />
+
+          <button id="btnDownloadPoster" class="btn btn-gold">Download Poster PNG</button>
+        </div>
+
+        <div class="canvas-preview-wrap">
+          <canvas id="posterCanvas" width="1080" height="1350"></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 5: ADD VENUE -->
+  <div id="venueModal" class="modal hidden">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3>Save Venue Profile</h3>
+        <button class="btn-close" data-close="venueModal">&times;</button>
+      </div>
+      <form id="venueForm" class="stack-form">
+        <label>Venue Name *</label>
+        <input type="text" id="venName" required />
+        <label>Town / Area *</label>
+        <input type="text" id="venArea" required />
+        <label>Contact Person</label>
+        <input type="text" id="venContact" />
+        <label>Phone / WhatsApp</label>
+        <input type="tel" id="venPhone" />
+        <label>Typical Payout (ZAR)</label>
+        <input type="number" id="venRate" value="0" />
+        <label>House PA & Power Notes</label>
+        <textarea id="venNotes" rows="2" placeholder="e.g. Good stage power, bring own PA, pay via EFT"></textarea>
+        <button type="submit" class="btn btn-gold">Save Venue</button>
+      </form>
+    </div>
+  </div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
