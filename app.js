@@ -2,15 +2,13 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/fireba
 import {
   getAuth,
   GoogleAuthProvider,
-  signInWithRedirect,
-  getRedirectResult,
+  signInWithPopup,
   signInAnonymously,
   signOut,
   onAuthStateChanged
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
   getFirestore,
-  enableIndexedDbPersistence,
   collection,
   doc,
   setDoc,
@@ -42,9 +40,6 @@ const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
 
-// Enable offline caching
-enableIndexedDbPersistence(db).catch(() => {});
-
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("./sw.js").catch(() => {});
 }
@@ -53,6 +48,7 @@ if ("serviceWorker" in navigator) {
 let currentUser = null;
 let isBand = false;
 let bandIdentity = null;
+let isSigningIn = false;
 let viewDate = new Date();
 let publicEvents = [];
 let privateGigs = [];
@@ -77,35 +73,43 @@ let unsubLogos = null;
 let unsubComments = null;
 
 // DOM HELPERS
-const $ = (id) => document.getElementById(id);
+const \$ = (id) => document.getElementById(id);
 const fmtZAR = (n) => "R " + Number(n || 0).toLocaleString("en-ZA", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 const todayISO = () => new Date().toISOString().split("T")[0];
 
-// Handle redirect sign-in result on page return
-getRedirectResult(auth).catch((err) => {
-  if (err && err.code !== "auth/null-user") {
-    alert("Sign-in error: " + err.message);
-  }
-});
+// AUTH FLOW (Popup with double-click lock to prevent auth/cancelled-popup-request)
+\$("btnGoogleLogin").addEventListener("click", async () => {
+  if (isSigningIn) return;
+  isSigningIn = true;
+  const btn = \$("btnGoogleLogin");
+  const originalText = btn.textContent;
+  btn.textContent = "Signing in...";
+  btn.disabled = true;
 
-// AUTH FLOW (Uses Redirect to avoid popup blocking on PC & Android)
-$("btnGoogleLogin").addEventListener("click", async () => {
   try {
     const provider = new GoogleAuthProvider();
     provider.setCustomParameters({ prompt: "select_account" });
-    await signInWithRedirect(auth, provider);
+    await signInWithPopup(auth, provider);
   } catch (err) {
-    alert("Sign-in failed: " + err.message);
+    if (err.code !== "auth/popup-closed-by-user") {
+      alert("Sign-in failed: " + err.message);
+    }
+  } finally {
+    isSigningIn = false;
+    btn.textContent = originalText;
+    btn.disabled = false;
   }
 });
 
-$("btnLogout").addEventListener("click", () => signOut(auth));
+\$("btnLogout").addEventListener("click", () => signOut(auth));
 
 onAuthStateChanged(auth, async (user) => {
-  if (!user) {
+  if (!user && !isSigningIn) {
     try { await signInAnonymously(auth); } catch (e) {}
     return;
   }
+  if (!user) return;
+
   currentUser = user;
   const email = (user.email || "").toLowerCase();
   bandIdentity = BAND_EMAILS[email] || null;
@@ -122,23 +126,23 @@ onAuthStateChanged(auth, async (user) => {
 });
 
 function updateUIForRole() {
-  const badge = $("userRoleBadge");
+  const badge = \$("userRoleBadge");
   if (isBand) {
     badge.textContent = bandIdentity.name;
     badge.className = "role-pill band";
-    $("btnGoogleLogin").classList.add("hidden");
-    $("btnLogout").classList.remove("hidden");
-    $("bandNav").classList.remove("hidden");
-    $("guestBanner").classList.add("hidden");
-    $("btnNewGigCal").classList.remove("hidden");
+    \$("btnGoogleLogin").classList.add("hidden");
+    \$("btnLogout").classList.remove("hidden");
+    \$("bandNav").classList.remove("hidden");
+    \$("guestBanner").classList.add("hidden");
+    \$("btnNewGigCal").classList.remove("hidden");
   } else {
     badge.textContent = "Guest View";
     badge.className = "role-pill guest";
-    $("btnGoogleLogin").classList.remove("hidden");
-    $("btnLogout").classList.add("hidden");
-    $("bandNav").classList.add("hidden");
-    $("guestBanner").classList.remove("hidden");
-    $("btnNewGigCal").classList.add("hidden");
+    \$("btnGoogleLogin").classList.remove("hidden");
+    \$("btnLogout").classList.add("hidden");
+    \$("bandNav").classList.add("hidden");
+    \$("guestBanner").classList.remove("hidden");
+    \$("btnNewGigCal").classList.add("hidden");
     switchTab("calendarTab");
   }
 }
@@ -147,7 +151,7 @@ function cleanupBandListeners() {
   [unsubPrivate, unsubInquiries, unsubVenues, unsubLogos].forEach((u) => u && u());
   privateGigs = [];
   inquiries = [];
-  $("bandAlertBar").classList.add("hidden");
+  \$("bandAlertBar").classList.add("hidden");
 }
 
 // NAVIGATION TABS
@@ -165,7 +169,7 @@ function switchTab(tabId) {
 
 // MODAL CLOSE
 document.querySelectorAll("[data-close]").forEach((btn) => {
-  btn.addEventListener("click", () => $(btn.dataset.close).classList.add("hidden"));
+  btn.addEventListener("click", () => \$(btn.dataset.close).classList.add("hidden"));
 });
 
 // REALTIME LISTENERS
@@ -218,15 +222,15 @@ function updateAlerts() {
   );
   const newInqs = inquiries.filter((i) => i.status !== "Handled");
 
-  const fBadge = $("followupBadge");
+  const fBadge = \$("followupBadge");
   fBadge.textContent = dueFollowUps.length;
   fBadge.classList.toggle("hidden", dueFollowUps.length === 0);
 
-  const iBadge = $("inquiryBadge");
+  const iBadge = \$("inquiryBadge");
   iBadge.textContent = newInqs.length;
   iBadge.classList.toggle("hidden", newInqs.length === 0);
 
-  const alertBar = $("bandAlertBar");
+  const alertBar = \$("bandAlertBar");
   const msgs = [];
   if (newInqs.length > 0) msgs.push(`${newInqs.length} new guest booking inquir${newInqs.length > 1 ? "ies" : "y"}`);
   if (dueFollowUps.length > 0) msgs.push(`${dueFollowUps.length} client follow-up${dueFollowUps.length > 1 ? "s" : ""} due today/overdue`);
@@ -240,9 +244,9 @@ function updateAlerts() {
 }
 
 // CALENDAR RENDERING
-$("prevMonth").addEventListener("click", () => { viewDate.setMonth(viewDate.getMonth() - 1); renderCalendar(); });
-$("nextMonth").addEventListener("click", () => { viewDate.setMonth(viewDate.getMonth() + 1); renderCalendar(); });
-$("actFilter").addEventListener("change", renderCalendar);
+\$("prevMonth").addEventListener("click", () => { viewDate.setMonth(viewDate.getMonth() - 1); renderCalendar(); });
+\$("nextMonth").addEventListener("click", () => { viewDate.setMonth(viewDate.getMonth() + 1); renderCalendar(); });
+\$("actFilter").addEventListener("change", renderCalendar);
 
 function getActClass(act) {
   if (act === "The Shades") return "pill-shades";
@@ -254,15 +258,15 @@ function getActClass(act) {
 function renderCalendar() {
   const year = viewDate.getFullYear();
   const month = viewDate.getMonth();
-  $("currentMonthLabel").textContent = viewDate.toLocaleDateString("en-ZA", { month: "long", year: "numeric" });
+  \$("currentMonthLabel").textContent = viewDate.toLocaleDateString("en-ZA", { month: "long", year: "numeric" });
 
   const firstDay = new Date(year, month, 1).getDay();
   const daysInMonth = new Date(year, month + 1, 0).getDate();
-  const filterAct = $("actFilter").value;
+  const filterAct = \$("actFilter").value;
   const source = isBand ? privateGigs.filter((g) => g.status !== "Cancelled") : publicEvents;
   const today = todayISO();
 
-  const grid = $("calendarGrid");
+  const grid = \$("calendarGrid");
   grid.innerHTML = "";
 
   for (let i = 0; i < firstDay; i++) {
@@ -309,7 +313,7 @@ function renderUpcomingPublic() {
     .sort((a, b) => a.date.localeCompare(b.date))
     .slice(0, 15);
 
-  const el = $("upcomingList");
+  const el = \$("upcomingList");
   if (list.length === 0) {
     el.innerHTML = `<div class="card muted">No public dates listed yet. Tap any date above to inquire!</div>`;
     return;
@@ -328,7 +332,7 @@ function renderUpcomingPublic() {
 function renderUpcomingBand() {
   const today = todayISO();
   const list = privateGigs.filter((g) => g.date >= today && g.status !== "Cancelled").slice(0, 12);
-  const el = $("upcomingList");
+  const el = \$("upcomingList");
   if (list.length === 0) {
     el.innerHTML = `<div class="card muted">No upcoming gigs logged yet. Click "+ Add Gig / Block" to start.</div>`;
     return;
@@ -338,12 +342,12 @@ function renderUpcomingBand() {
 }
 
 // PIPELINE & CRM RENDERING
-$("statusFilter").addEventListener("change", renderPipeline);
-$("searchGigs").addEventListener("input", renderPipeline);
+\$("statusFilter").addEventListener("change", renderPipeline);
+\$("searchGigs").addEventListener("input", renderPipeline);
 
 function renderPipeline() {
-  const filter = $("statusFilter").value;
-  const term = $("searchGigs").value.toLowerCase().trim();
+  const filter = \$("statusFilter").value;
+  const term = \$("searchGigs").value.toLowerCase().trim();
   const today = todayISO();
 
   const filtered = privateGigs.filter((g) => {
@@ -358,7 +362,7 @@ function renderPipeline() {
     return true;
   });
 
-  const el = $("pipelineList");
+  const el = \$("pipelineList");
   if (filtered.length === 0) {
     el.innerHTML = `<div class="card muted">No leads or gigs match this filter.</div>`;
     return;
@@ -382,8 +386,7 @@ function renderGigCardHTML(g) {
           <div class="card-meta">
             <span class="tag">${g.act}</span>
             <span class="tag">${g.status}</span>
-            ${isDue ? `<span class="tag tag-due">Follow-Up Due: ${g.followUpDate}</span>` : ""}
-            ${g.client ? ` • Client: ${g.client}` : ""}
+            ${isDue ? `<span class="tag tag-due">Follow-Up Due: ${g.followUpDate}</span>` : ""} ${g.client ? ` • Client: ${g.client}` : ""}
           </div>
         </div>
         <div style="text-align:right">
@@ -394,10 +397,10 @@ function renderGigCardHTML(g) {
       ${g.notes ? `<div class="card-meta">${g.notes.slice(0, 140)}${g.notes.length > 140 ? "..." : ""}</div>` : ""}
       <div class="card-actions">
         <button class="btn btn-gold btn-sm" data-edit-gig="${g.id}">Open / Edit</button>
-        ${waNum ? `<a class="btn btn-ghost btn-sm" href="https://wa.me/${waNum}" target="_blank">WhatsApp</a>` : ""}
-        ${g.phone ? `<a class="btn btn-ghost btn-sm" href="tel:${g.phone}">Call</a>` : ""}
-        ${g.status === "Booked" ? `<button class="btn btn-outline btn-sm" data-inv-gig="${g.id}">Invoice</button>` : ""}
-        ${g.status === "Booked" ? `<button class="btn btn-outline btn-sm" data-pos-gig="${g.id}">Poster</button>` : ""}
+        ${waNum ? `<a class="btn btn-ghost btn-sm" href="https://wa.me/\${waNum}" target="_blank">WhatsApp</a>` : ""}
+        ${g.phone ? `<a class="btn btn-ghost btn-sm" href="tel:\${g.phone}">Call</a>` : ""}
+        ${g.status === "Booked" ? `<button class="btn btn-outline btn-sm" data-inv-gig="\${g.id}">Invoice</button>` : ""}
+        ${g.status === "Booked" ? `<button class="btn btn-outline btn-sm" data-pos-gig="\${g.id}">Poster</button>` : ""}
       </div>
     </div>
   `;
@@ -425,8 +428,8 @@ function bindGigCardEvents(container) {
 }
 
 // GIG EDITOR & PERMISSION ENFORCEMENT
-$("btnNewGigCal").addEventListener("click", () => openGigModal(null, todayISO()));
-$("btnNewGigPipe").addEventListener("click", () => openGigModal(null, todayISO()));
+\$("btnNewGigCal").addEventListener("click", () => openGigModal(null, todayISO()));
+\$("btnNewGigPipe").addEventListener("click", () => openGigModal(null, todayISO()));
 
 function canEditGig(gig) {
   if (!gig) return true;
@@ -438,75 +441,75 @@ function canEditGig(gig) {
 }
 
 function openGigModal(gig = null, presetDate = "") {
-  $("gigForm").reset();
-  $("gigId").value = gig ? gig.id : "";
-  $("gigModalTitle").textContent = gig ? `${gig.venue || "Gig"} (${gig.act})` : "New Lead / Gig / Block";
+  \$("gigForm").reset();
+  \$("gigId").value = gig ? gig.id : "";
+  \$("gigModalTitle").textContent = gig ? `${gig.venue || "Gig"} (${gig.act})` : "New Lead / Gig / Block";
 
   const editable = canEditGig(gig);
-  $("gigFieldset").disabled = !editable;
-  $("readOnlyNotice").classList.toggle("hidden", editable);
-  $("btnSaveGig").classList.toggle("hidden", !editable);
-  $("btnDeleteGig").classList.toggle("hidden", !gig || !editable);
+  \$("gigFieldset").disabled = !editable;
+  \$("readOnlyNotice").classList.toggle("hidden", editable);
+  \$("btnSaveGig").classList.toggle("hidden", !editable);
+  \$("btnDeleteGig").classList.toggle("hidden", !gig || !editable);
 
   if (gig && gig.lastEditedBy) {
-    $("auditTrailBanner").textContent = `Last updated by ${gig.lastEditedBy} on ${gig.lastEditedAt || ""}`;
-    $("auditTrailBanner").classList.remove("hidden");
+    \$("auditTrailBanner").textContent = `Last updated by ${gig.lastEditedBy} on ${gig.lastEditedAt || ""}`;
+    \$("auditTrailBanner").classList.remove("hidden");
   } else {
-    $("auditTrailBanner").classList.add("hidden");
+    \$("auditTrailBanner").classList.add("hidden");
   }
 
   if (gig) {
-    $("gigAct").value = gig.act || "The Shades";
-    $("gigStatus").value = gig.status || "Lead";
-    $("gigDate").value = gig.date || "";
-    $("gigVenue").value = gig.venue || "";
-    $("gigArea").value = gig.area || "";
-    $("gigPublicPrivacy").value = gig.publicPrivacy || "show_venue";
-    $("gigClient").value = gig.client || "";
-    $("gigPhone").value = gig.phone || "";
-    $("gigFollowUp").value = gig.followUpDate || "";
-    $("gigLoadIn").value = gig.loadIn || "";
-    $("gigStartTime").value = gig.startTime || "";
-    $("gigDuration").value = gig.duration || "";
-    $("finFee").value = gig.fee || 0;
-    $("finDeposit").value = gig.deposit || 0;
-    $("finDepositPaid").value = gig.depositPaid || "No";
-    $("finPayMethod").value = gig.payMethod || "EFT";
-    $("finKm").value = gig.km || 0;
-    $("finFuel").value = gig.fuel || 0;
-    $("finSoundType").value = gig.soundType || "Own JBL Rig";
-    $("finSoundCost").value = gig.soundCost || 0;
-    $("finTolls").value = gig.tolls || 0;
-    $("finOtherCost").value = gig.otherCost || 0;
-    $("finSplitPct").value = gig.splitPct ?? 50;
-    $("gigNotes").value = gig.notes || "";
+    \$("gigAct").value = gig.act || "The Shades";
+    \$("gigStatus").value = gig.status || "Lead";
+    \$("gigDate").value = gig.date || "";
+    \$("gigVenue").value = gig.venue || "";
+    \$("gigArea").value = gig.area || "";
+    \$("gigPublicPrivacy").value = gig.publicPrivacy || "show_venue";
+    \$("gigClient").value = gig.client || "";
+    \$("gigPhone").value = gig.phone || "";
+    \$("gigFollowUp").value = gig.followUpDate || "";
+    \$("gigLoadIn").value = gig.loadIn || "";
+    \$("gigStartTime").value = gig.startTime || "";
+    \$("gigDuration").value = gig.duration || "";
+    \$("finFee").value = gig.fee || 0;
+    \$("finDeposit").value = gig.deposit || 0;
+    \$("finDepositPaid").value = gig.depositPaid || "No";
+    \$("finPayMethod").value = gig.payMethod || "EFT";
+    \$("finKm").value = gig.km || 0;
+    \$("finFuel").value = gig.fuel || 0;
+    \$("finSoundType").value = gig.soundType || "Own JBL Rig";
+    \$("finSoundCost").value = gig.soundCost || 0;
+    \$("finTolls").value = gig.tolls || 0;
+    \$("finOtherCost").value = gig.otherCost || 0;
+    \$("finSplitPct").value = gig.splitPct ?? 50;
+    \$("gigNotes").value = gig.notes || "";
 
     const isBooked = gig.status === "Booked";
-    $("btnOpenInvoice").classList.toggle("hidden", !isBooked);
-    $("btnOpenPoster").classList.toggle("hidden", !isBooked);
-    $("btnOpenInvoice").onclick = () => openInvoiceModal(gig);
-    $("btnOpenPoster").onclick = () => openPosterModal(gig);
+    \$("btnOpenInvoice").classList.toggle("hidden", !isBooked);
+    \$("btnOpenPoster").classList.toggle("hidden", !isBooked);
+    \$("btnOpenInvoice").onclick = () => openInvoiceModal(gig);
+    \$("btnOpenPoster").onclick = () => openPosterModal(gig);
 
-    $("commentsSection").classList.remove("hidden");
+    \$("commentsSection").classList.remove("hidden");
     listenComments(gig.id);
   } else {
-    $("gigAct").value = "The Shades";
-    $("gigDate").value = presetDate;
-    $("btnOpenInvoice").classList.add("hidden");
-    $("btnOpenPoster").classList.add("hidden");
-    $("commentsSection").classList.add("hidden");
+    \$("gigAct").value = "The Shades";
+    \$("gigDate").value = presetDate;
+    \$("btnOpenInvoice").classList.add("hidden");
+    \$("btnOpenPoster").classList.add("hidden");
+    \$("commentsSection").classList.add("hidden");
   }
 
   recalcLiveFinancials();
-  $("gigModal").classList.remove("hidden");
+  \$("gigModal").classList.remove("hidden");
 }
 
 // LIVE ZAR FINANCIAL & FUEL CALCULATIONS
 ["finFee", "finDeposit", "finDepositPaid", "finKm", "finFuel", "finSoundCost", "finTolls", "finOtherCost", "finSplitPct", "gigAct"].forEach((id) => {
-  $(id).addEventListener("input", () => {
+  \$(id).addEventListener("input", () => {
     if (id === "finKm") {
-      const est = Math.round(Number($("finKm").value || 0) * Number(appSettings.fuelRate || 3.2));
-      $("fuelHint").textContent = `(Est: R${est})`;
+      const est = Math.round(Number(\$("finKm").value || 0) * Number(appSettings.fuelRate || 3.2));
+      \$("fuelHint").textContent = `(Est: R${est})`;
       if (Number($("finFuel").value) === 0) $("finFuel").value = est;
     }
     recalcLiveFinancials();
@@ -520,32 +523,32 @@ function calcNetProfit(g) {
 }
 
 function recalcLiveFinancials() {
-  const fee = Number($("finFee").value || 0);
-  const dep = Number($("finDeposit").value || 0);
-  const depPaid = $("finDepositPaid").value === "Yes";
-  const net = fee - (Number($("finFuel").value || 0) + Number($("finSoundCost").value || 0) + Number($("finTolls").value || 0) + Number($("finOtherCost").value || 0));
+  const fee = Number(\$("finFee").value || 0);
+  const dep = Number(\$("finDeposit").value || 0);
+  const depPaid = \$("finDepositPaid").value === "Yes";
+  const net = fee - (Number($("finFuel").value \vert{}\vert{} 0) + Number($("finSoundCost").value || 0) + Number($("finTolls").value \vert{}\vert{} 0) + Number($("finOtherCost").value || 0));
   const bal = depPaid ? Math.max(0, fee - dep) : fee;
 
-  $("calcNetProfit").textContent = `Net Profit: ${fmtZAR(net)}`;
-  $("calcBalanceDue").textContent = `Balance Due: ${fmtZAR(bal)}`;
+  \$("calcNetProfit").textContent = `Net Profit: ${fmtZAR(net)}`;
+  \$("calcBalanceDue").textContent = `Balance Due: ${fmtZAR(bal)}`;
 
-  if ($("gigAct").value === "The Shades") {
-    const pct = Number($("finSplitPct").value || 50) / 100;
-    $("calcDuoSplit").textContent = `Doulton: ${fmtZAR(net * pct)} | Danny: ${fmtZAR(net * (1 - pct))}`;
+  if (\$("gigAct").value === "The Shades") {
+    const pct = Number(\$("finSplitPct").value || 50) / 100;
+    \$("calcDuoSplit").textContent = `Doulton: ${fmtZAR(net * pct)} | Danny: ${fmtZAR(net * (1 - pct))}`;
   } else {
-    $("calcDuoSplit").textContent = "";
+    \$("calcDuoSplit").textContent = "";
   }
 }
 
 // SAVE GIG + SYNC TO PUBLIC SCHEDULE
-$("gigForm").addEventListener("submit", async (e) => {
+\$("gigForm").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const id = $("gigId").value || doc(collection(db, "gigs")).id;
+  const id = \$("gigId").value || doc(collection(db, "gigs")).id;
   const existing = privateGigs.find((x) => x.id === id);
 
-  const dateVal = $("gigDate").value;
-  const actVal = $("gigAct").value;
-  const statusVal = $("gigStatus").value;
+  const dateVal = \$("gigDate").value;
+  const actVal = \$("gigAct").value;
+  const statusVal = \$("gigStatus").value;
   if (statusVal === "Booked" && dateVal) {
     const conflict = privateGigs.find((g) => g.id !== id && g.date === dateVal && g.status === "Booked");
     if (conflict && !confirm(`Conflict Alert: "${conflict.act}" already has a booked entry on ${dateVal} (${conflict.venue}). Save anyway?`)) {
@@ -557,611 +560,17 @@ $("gigForm").addEventListener("submit", async (e) => {
     act: actVal,
     status: statusVal,
     date: dateVal,
-    venue: $("gigVenue").value.trim(),
-    area: $("gigArea").value.trim(),
-    publicPrivacy: $("gigPublicPrivacy").value,
-    client: $("gigClient").value.trim(),
-    phone: $("gigPhone").value.trim(),
-    followUpDate: $("gigFollowUp").value,
-    loadIn: $("gigLoadIn").value.trim(),
-    startTime: $("gigStartTime").value,
-    duration: $("gigDuration").value.trim(),
-    fee: Number($("finFee").value || 0),
-    deposit: Number($("finDeposit").value || 0),
-    depositPaid: $("finDepositPaid").value,
-    payMethod: $("finPayMethod").value,
-    km: Number($("finKm").value || 0),
-    fuel: Number($("finFuel").value || 0),
-    soundType: $("finSoundType").value,
-    soundCost: Number($("finSoundCost").value || 0),
-    tolls: Number($("finTolls").value || 0),
-    otherCost: Number($("finOtherCost").value || 0),
-    splitPct: Number($("finSplitPct").value || 50),
-    notes: $("gigNotes").value.trim(),
-    ownerEmail: existing?.ownerEmail || currentUser.email,
-    lastEditedBy: bandIdentity.name,
-    lastEditedAt: new Date().toLocaleString("en-ZA")
-  };
-
-  await setDoc(doc(db, "gigs", id), payload, { merge: true });
-
-  const pubRef = doc(db, "public_schedule", id);
-  if (statusVal === "Booked" || actVal === "Unavailable") {
-    const priv = payload.publicPrivacy;
-    await setDoc(pubRef, {
-      date: dateVal,
-      act: actVal,
-      status: actVal === "Unavailable" ? "Unavailable" : "Booked",
-      venue: priv === "show_venue" ? payload.venue : "",
-      area: priv === "busy_only" ? "" : payload.area,
-      startTime: priv === "busy_only" ? "" : payload.startTime
-    });
-  } else {
-    await deleteDoc(pubRef).catch(() => {});
-  }
-
-  $("gigModal").classList.add("hidden");
-  if (statusVal === "Booked" && existing?.status !== "Booked") {
-    if (confirm("Gig confirmed as Booked! Open the Booking Confirmation & ZAR Invoice now?")) {
-      openInvoiceModal({ id, ...payload });
-    }
-  }
-});
-
-$("btnDeleteGig").addEventListener("click", async () => {
-  const id = $("gigId").value;
-  if (!id || !confirm("Delete this gig permanently?")) return;
-  await deleteDoc(doc(db, "gigs", id));
-  await deleteDoc(doc(db, "public_schedule", id)).catch(() => {});
-  $("gigModal").classList.add("hidden");
-});
-
-// CROSS-BROTHER COMMENTS
-function listenComments(gigId) {
-  if (unsubComments) unsubComments();
-  unsubComments = onSnapshot(query(collection(db, "gigs", gigId, "comments"), orderBy("createdAt", "asc")), (snap) => {
-    const list = $("commentsList");
-    list.innerHTML = snap.docs.map((d) => {
-      const c = d.data();
-      return `<div class="comment-item"><small>${c.authorName} • ${c.timeStr || ""}</small>${c.text}</div>`;
-    }).join("") || `<div class="muted" style="font-size:0.8rem">No comments yet.</div>`;
-  });
-}
-
-$("btnPostComment").addEventListener("click", async () => {
-  const gigId = $("gigId").value;
-  const text = $("newCommentText").value.trim();
-  if (!gigId || !text) return;
-  await addDoc(collection(db, "gigs", gigId, "comments"), {
-    text,
-    authorName: bandIdentity.name,
-    authorEmail: currentUser.email,
-    timeStr: new Date().toLocaleString("en-ZA"),
-    createdAt: serverTimestamp()
-  });
-  $("newCommentText").value = "";
-});
-
-// GUEST DYNAMIC INQUIRY FORM
-$("btnOpenInquiry").addEventListener("click", () => openGuestInquiry(todayISO()));
-
-function openGuestInquiry(dateStr) {
-  $("guestInquiryForm").reset();
-  $("inqDate").value = dateStr || todayISO();
-  $("dynamicOccasionFields").classList.add("hidden");
-  $("dynamicOccasionFields").innerHTML = "";
-  $("inquiryModal").classList.remove("hidden");
-}
-
-$("inqOccasion").addEventListener("change", () => {
-  const occ = $("inqOccasion").value;
-  const box = $("dynamicOccasionFields");
-  if (!occ) {
-    box.classList.add("hidden");
-    box.innerHTML = "";
-    return;
-  }
-  box.classList.remove("hidden");
-
-  if (occ === "Bar / Restaurant") {
-    box.innerHTML = `
-      <label>Is this a once-off evening or potential regular slot?</label>
-      <select id="dynField1"><option>Once-off Night</option><option>Potential Monthly / Regular Slot</option></select>
-      <label>Estimated Venue Capacity & Vibe</label>
-      <input type="text" id="dynField2" placeholder="e.g. 80 seats, family restaurant / lively pub" />
-    `;
-  } else if (occ === "Birthday") {
-    box.innerHTML = `
-      <label>Name & Age of the Birthday Person *</label>
-      <input type="text" id="dynField1" placeholder="e.g. Sarah turning 40" required />
-      <label>Estimated Guest Count & Indoor/Outdoor Setup</label>
-      <input type="text" id="dynField2" placeholder="e.g. 50 guests, covered patio" />
-    `;
-  } else if (occ === "Wedding") {
-    box.innerHTML = `
-      <label>Which Parts of the Wedding Need Music? *</label>
-      <select id="dynField1"><option>Reception Party Only</option><option>Canapés / Pre-Drinks + Reception</option><option>Full Package (Ceremony, Canapés & Reception)</option></select>
-      <label>Couple's Names & Estimated Guest Count</label>
-      <input type="text" id="dynField2" placeholder="e.g. Johan & Megan — ~110 guests (need mic for speeches?)" />
-    `;
-  } else if (occ === "Corporate") {
-    box.innerHTML = `
-      <label>Company / Organization Name *</label>
-      <input type="text" id="dynField1" placeholder="Company name" required />
-      <label>Music Style Needed</label>
-      <select id="dynField2"><option>Background Acoustic / Dinner Vibe</option><option>Upbeat Year-End / Awards Party</option></select>
-    `;
-  } else if (occ === "Festival / Market Day") {
-    box.innerHTML = `
-      <label>Event / Festival Name *</label>
-      <input type="text" id="dynField1" placeholder="Event name" required />
-      <label>Expected Crowd Size & Stage Setup</label>
-      <input type="text" id="dynField2" placeholder="e.g. 300+ visitors, outdoor marquee" />
-    `;
-  } else {
-    box.innerHTML = `
-      <label>Brief Description of Function *</label>
-      <input type="text" id="dynField1" placeholder="e.g. Anniversary, engagement, fundraiser" required />
-      <label>Estimated Guest Count</label>
-      <input type="text" id="dynField2" placeholder="e.g. 40 guests" />
-    `;
-  }
-});
-
-$("guestInquiryForm").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const d1 = $("dynField1")?.value || "";
-  const d2 = $("dynField2")?.value || "";
-
-  await addDoc(collection(db, "inquiries"), {
-    date: $("inqDate").value,
-    act: $("inqAct").value,
-    clientName: $("inqName").value.trim(),
-    phone: $("inqPhone").value.trim(),
-    area: $("inqArea").value.trim(),
-    venue: $("inqVenue").value.trim(),
-    startTime: $("inqTime").value,
-    duration: $("inqDuration").value,
-    occasion: $("inqOccasion").value,
-    soundNeeded: $("inqSound").value,
-    occasionDetails: [d1, d2].filter(Boolean).join(" | "),
-    extra: $("inqExtra").value.trim(),
-    status: "New",
-    createdAt: serverTimestamp()
-  });
-
-  $("inquiryModal").classList.add("hidden");
-  alert("Thank you! Your booking inquiry has been sent to The Shades. We will contact you on WhatsApp/phone shortly.");
-});
-
-// RENDER & CONVERT INQUIRIES (BAND ONLY)
-function renderInquiries() {
-  const el = $("inquiriesList");
-  if (inquiries.length === 0) {
-    el.innerHTML = `<div class="card muted">No guest booking inquiries yet.</div>`;
-    return;
-  }
-  el.innerHTML = inquiries.map((inq) => `
-    <div class="card">
-      <div class="card-top">
-        <strong>${inq.date} • ${inq.act} — ${inq.occasion}</strong>
-        <span class="tag ${inq.status === "New" ? "tag-due" : ""}">${inq.status}</span>
-      </div>
-      <div class="card-meta">
-        Client: <strong>${inq.clientName}</strong> (${inq.phone}) • ${inq.venue}, ${inq.area}<br/>
-        Time: ${inq.startTime} (${inq.duration}) • Sound: ${inq.soundNeeded}<br/>
-        Details: ${inq.occasionDetails} ${inq.extra ? "• Notes: " + inq.extra : ""}
-      </div>
-      <div class="card-actions">
-        <button class="btn btn-gold btn-sm" data-conv-inq="${inq.id}">Convert to CRM Lead</button>
-        <button class="btn btn-danger btn-sm" data-del-inq="${inq.id}">Dismiss</button>
-      </div>
-    </div>
-  `).join("");
-
-  el.querySelectorAll("[data-conv-inq]").forEach((b) => {
-    b.addEventListener("click", async () => {
-      const inq = inquiries.find((x) => x.id === b.dataset.convInq);
-      if (!inq) return;
-      await setDoc(doc(db, "inquiries", inq.id), { status: "Handled" }, { merge: true });
-      openGigModal(null, inq.date);
-      $("gigAct").value = inq.act === "Unsure" ? "The Shades" : inq.act;
-      $("gigVenue").value = inq.venue;
-      $("gigArea").value = inq.area;
-      $("gigClient").value = inq.clientName;
-      $("gigPhone").value = inq.phone;
-      $("gigStartTime").value = inq.startTime;
-      $("gigDuration").value = inq.duration;
-      $("gigNotes").value = `Web Inquiry (${inq.occasion}): ${inq.occasionDetails}. Sound: ${inq.soundNeeded}. ${inq.extra}`;
-    });
-  });
-
-  el.querySelectorAll("[data-del-inq]").forEach((b) => {
-    b.addEventListener("click", async () => {
-      if (confirm("Delete this inquiry?")) await deleteDoc(doc(db, "inquiries", b.dataset.delInq));
-    });
-  });
-}
-
-// VENUES DIRECTORY
-$("btnNewVenue").addEventListener("click", () => { $("venueForm").reset(); $("venueModal").classList.remove("hidden"); });
-
-$("venueForm").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  await addDoc(collection(db, "venues"), {
-    name: $("venName").value.trim(),
-    area: $("venArea").value.trim(),
-    contact: $("venContact").value.trim(),
-    phone: $("venPhone").value.trim(),
-    typicalRate: Number($("venRate").value || 0),
-    notes: $("venNotes").value.trim()
-  });
-  $("venueModal").classList.add("hidden");
-});
-
-function renderVenues() {
-  $("savedVenuesDatalist").innerHTML = venues.map((v) => `<option value="${v.name}">${v.area}</option>`).join("");
-  const el = $("venuesList");
-  if (venues.length === 0) {
-    el.innerHTML = `<div class="card muted">No saved venues yet. Add recurring pubs, restaurants, or wedding venues here.</div>`;
-    return;
-  }
-  el.innerHTML = venues.map((v) => `
-    <div class="card">
-      <div class="card-top">
-        <strong>${v.name} — ${v.area}</strong>
-        <span>Typical: ${fmtZAR(v.typicalRate)}</span>
-      </div>
-      <div class="card-meta">${v.contact ? v.contact + " • " : ""}${v.phone || ""} ${v.notes ? "<br/>" + v.notes : ""}</div>
-    </div>
-  `).join("");
-}
-
-// AUTO-FILL BOOKING CONFIRMATION & ZAR INVOICE
-function openInvoiceModal(gig) {
-  const invNum = `SHD-${(gig.date || "2026").replace(/-/g, "").slice(2, 8)}-${gig.id.slice(0, 3).toUpperCase()}`;
-  const fee = Number(gig.fee || 0);
-  const dep = Number(gig.deposit || 0);
-  const depPaid = gig.depositPaid === "Yes";
-  const bal = depPaid ? Math.max(0, fee - dep) : fee;
-  const shadesLogo = logos.find((l) => l.category === "shades");
-
-  $("invoicePrintable").innerHTML = `
-    <div class="inv-head">
-      <div>
-        ${shadesLogo ? `<img src="${shadesLogo.dataUrl}" style="max-height:60px;margin-bottom:6px;display:block;" />` : ""}
-        <h2>BOOKING CONFIRMATION & INVOICE</h2>
-        <p><strong>${appSettings.bizName}</strong></p>
-        <p>${appSettings.phone} | ${appSettings.email}</p>
-      </div>
-      <div style="text-align:right">
-        <p><strong>Ref #:</strong> ${invNum}</p>
-        <p><strong>Issued:</strong> ${todayISO()}</p>
-        <p><strong>Status:</strong> CONFIRMED BOOKING</p>
-      </div>
-    </div>
-
-    <div style="display:flex;justify-content:space-between;margin-bottom:14px;">
-      <div>
-        <strong>BILL TO / EVENT HOST:</strong><br/>
-        ${gig.client || gig.venue}<br/>
-        Venue: ${gig.venue} (${gig.area})<br/>
-        Contact: ${gig.phone || "-"}
-      </div>
-      <div style="text-align:right">
-        <strong>PERFORMANCE DETAILS:</strong><br/>
-        Act: ${gig.act === "The Shades" ? "The Shades (Duo)" : `The Shades Presents: ${gig.act}`}<br/>
-        Date: ${gig.date}<br/>
-        Time: ${gig.startTime || "TBD"} (${gig.duration || "Standard Sets"})
-      </div>
-    </div>
-
-    <table class="inv-table">
-      <thead>
-        <tr><th>Description</th><th>Setup / Notes</th><th>Amount (ZAR)</th></tr>
-      </thead>
-      <tbody>
-        <tr>
-          <td>Live Musical Performance — <strong>${gig.act}</strong></td>
-          <td>${gig.soundType || "Full Performance"} • ${gig.venue}, ${gig.area}</td>
-          <td>${fmtZAR(fee)}</td>
-        </tr>
-      </tbody>
-    </table>
-
-    <div class="inv-totals">
-      <p>Total Performance Fee: <strong>${fmtZAR(fee)}</strong></p>
-      <p>Booking Deposit (${depPaid ? "PAID" : "Required"}): <strong>${fmtZAR(dep)}</strong></p>
-      <p style="font-size:1.15rem;margin-top:4px;">Balance Due: <strong>${fmtZAR(bal)}</strong></p>
-    </div>
-
-    <div style="background:#f8fafc;border:1px solid #cbd5e1;padding:12px;border-radius:6px;font-size:0.85rem;">
-      <strong>EFT BANKING DETAILS (ZAR):</strong><br/>
-      Bank: ${appSettings.bank || "—"} | Account Holder: ${appSettings.accHolder || "—"}<br/>
-      Account & Branch: ${appSettings.accNum || "—"} | Reference: <strong>${invNum}</strong><br/><br/>
-      <strong>Terms:</strong> ${appSettings.terms}
-    </div>
-  `;
-
-  $("invoiceModal").classList.remove("hidden");
-}
-
-$("btnPrintInvoice").addEventListener("click", () => window.print());
-
-$("btnDownloadInvoicePng").addEventListener("click", () => {
-  const c = document.createElement("canvas");
-  c.width = 1000;
-  c.height = 1150;
-  const ctx = c.getContext("2d");
-  ctx.fillStyle = "#ffffff";
-  ctx.fillRect(0, 0, c.width, c.height);
-  ctx.fillStyle = "#0f172a";
-  ctx.fillRect(0, 0, c.width, 150);
-  ctx.fillStyle = "#f59e0b";
-  ctx.font = "bold 40px sans-serif";
-  ctx.fillText("BOOKING CONFIRMATION & INVOICE", 50, 75);
-  ctx.fillStyle = "#ffffff";
-  ctx.font = "24px sans-serif";
-  ctx.fillText(appSettings.bizName, 50, 120);
-
-  ctx.fillStyle = "#0f172a";
-  ctx.font = "24px sans-serif";
-  const lines = $("invoicePrintable").innerText.split("\n").map((s) => s.trim()).filter(Boolean);
-  let y = 210;
-  lines.forEach((line) => {
-    if (y < 1100) {
-      ctx.fillText(line.slice(0, 68), 50, y);
-      y += 38;
-    }
-  });
-
-  const link = document.createElement("a");
-  link.download = `Booking-Confirmation-${todayISO()}.png`;
-  link.href = c.toDataURL("image/png");
-  link.click();
-});
-
-// BRAND LOGO MANAGER & SETTINGS
-$("logoUploadForm").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const file = $("logoFile").files[0];
-  if (!file) return;
-  const compressedDataUrl = await compressImage(file, 360);
-  await addDoc(collection(db, "logos"), {
-    name: $("logoName").value.trim(),
-    category: $("logoCategory").value,
-    dataUrl: compressedDataUrl
-  });
-  $("logoUploadForm").reset();
-});
-
-function compressImage(file, maxW) {
-  return new Promise((resolve) => {
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      const img = new Image();
-      img.onload = () => {
-        const scale = Math.min(1, maxW / img.width);
-        const canvas = document.createElement("canvas");
-        canvas.width = img.width * scale;
-        canvas.height = img.height * scale;
-        canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
-        resolve(canvas.toDataURL("image/png"));
-      };
-      img.src = ev.target.result;
-    };
-    reader.readAsDataURL(file);
-  });
-}
-
-function renderLogoGallery() {
-  const el = $("logoGallery");
-  el.innerHTML = logos.map((l) => `
-    <div class="logo-item">
-      <img src="${l.dataUrl}" alt="${l.name}" />
-      <strong>${l.name}</strong><br/>
-      <span class="muted">${l.category}</span><br/>
-      <button class="btn btn-danger btn-sm" style="margin-top:4px;padding:2px 6px" data-del-logo="${l.id}">Remove</button>
-    </div>
-  `).join("");
-
-  el.querySelectorAll("[data-del-logo]").forEach((b) => {
-    b.addEventListener("click", async () => {
-      if (confirm("Remove this logo?")) await deleteDoc(doc(db, "logos", b.dataset.delLogo));
-    });
-  });
-}
-
-function populateSettingsForm() {
-  $("setBizName").value = appSettings.bizName || "";
-  $("setPhone").value = appSettings.phone || "";
-  $("setEmail").value = appSettings.email || "";
-  $("setBank").value = appSettings.bank || "";
-  $("setAccHolder").value = appSettings.accHolder || "";
-  $("setAccNum").value = appSettings.accNum || "";
-  $("setFuelRate").value = appSettings.fuelRate || 3.2;
-  $("setTerms").value = appSettings.terms || "";
-}
-
-$("settingsForm").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  await setDoc(doc(db, "settings", "general"), {
-    bizName: $("setBizName").value.trim(),
-    phone: $("setPhone").value.trim(),
-    email: $("setEmail").value.trim(),
-    bank: $("setBank").value.trim(),
-    accHolder: $("setAccHolder").value.trim(),
-    accNum: $("setAccNum").value.trim(),
-    fuelRate: Number($("setFuelRate").value || 3.2),
-    terms: $("setTerms").value.trim()
-  }, { merge: true });
-  alert("Invoice & business settings saved!");
-});
-
-// 60-SECOND POSTER STUDIO ("THE SHADES PRESENTS...")
-let posterBgImg = null;
-let currentPosterGig = null;
-
-function openPosterModal(gig) {
-  currentPosterGig = gig;
-  const isSolo = gig.act === "Doulton Gill" || gig.act === "Danny Shade";
-
-  const shadesLogos = logos.filter((l) => l.category === "shades");
-  $("posterShadesLogo").innerHTML = `<option value="">-- Text Badge (The Shades) --</option>` +
-    shadesLogos.map((l) => `<option value="${l.id}">${l.name}</option>`).join("");
-  if (shadesLogos[0]) $("posterShadesLogo").value = shadesLogos[0].id;
-
-  $("posterSoloLogoLabel").classList.toggle("hidden", !isSolo);
-  $("posterSoloLogo").classList.toggle("hidden", !isSolo);
-  if (isSolo) {
-    const soloCat = gig.act === "Doulton Gill" ? "doulton" : "danny";
-    const soloLogos = logos.filter((l) => l.category === soloCat);
-    $("posterSoloLogo").innerHTML = `<option value="">-- Text Headline (${gig.act}) --</option>` +
-      soloLogos.map((l) => `<option value="${l.id}">${l.name}</option>`).join("");
-    if (soloLogos[0]) $("posterSoloLogo").value = soloLogos[0].id;
-  }
-
-  const venueLogos = logos.filter((l) => l.category === "venue");
-  $("posterVenueLogo").innerHTML = `<option value="">-- No Venue Logo --</option>` +
-    venueLogos.map((l) => `<option value="${l.id}">${l.name}</option>`).join("");
-
-  $("posterHeadline").value = gig.act.toUpperCase();
-  $("posterVenueText").value = `${gig.venue} • ${gig.area}`;
-  const niceDate = gig.date ? new Date(gig.date + "T12:00:00").toLocaleDateString("en-ZA", { weekday: "short", day: "numeric", month: "short", year: "numeric" }) : "";
-  $("posterDateText").value = `${niceDate}${gig.startTime ? " • " + gig.startTime : ""}`;
-  $("posterTagline").value = `LIVE MUSIC • BOOKINGS: ${appSettings.phone || ""}`;
-
-  posterBgImg = null;
-  renderPosterCanvas();
-  $("posterModal").classList.remove("hidden");
-}
-
-$("posterBgUpload").addEventListener("change", (e) => {
-  const file = e.target.files[0];
-  if (!file) return;
-  const reader = new FileReader();
-  reader.onload = (ev) => {
-    const img = new Image();
-    img.onload = () => { posterBgImg = img; renderPosterCanvas(); };
-    img.src = ev.target.result;
-  };
-  reader.readAsDataURL(file);
-});
-
-["posterFormat", "posterShadesLogo", "posterSoloLogo", "posterVenueLogo", "posterZoom", "posterOverlay", "posterHeadline", "posterVenueText", "posterDateText", "posterTagline"].forEach((id) => {
-  $(id).addEventListener("input", renderPosterCanvas);
-});
-
-function loadImg(src) {
-  return new Promise((resolve) => {
-    if (!src) return resolve(null);
-    const img = new Image();
-    img.onload = () => resolve(img);
-    img.onerror = () => resolve(null);
-    img.src = src;
-  });
-}
-
-async function renderPosterCanvas() {
-  const canvas = $("posterCanvas");
-  const isSquare = $("posterFormat").value === "square";
-  canvas.width = 1080;
-  canvas.height = isSquare ? 1080 : 1350;
-  const ctx = canvas.getContext("2d");
-
-  ctx.fillStyle = "#0f172a";
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-  if (posterBgImg) {
-    const zoom = Number($("posterZoom").value || 1);
-    const scale = Math.max(canvas.width / posterBgImg.width, canvas.height / posterBgImg.height) * zoom;
-    const w = posterBgImg.width * scale;
-    const h = posterBgImg.height * scale;
-    ctx.drawImage(posterBgImg, (canvas.width - w) / 2, (canvas.height - h) / 2, w, h);
-  }
-
-  const ov = Number($("posterOverlay").value || 0.45);
-  const grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
-  grad.addColorStop(0, `rgba(9,13,22,${ov + 0.15})`);
-  grad.addColorStop(0.5, `rgba(9,13,22,${ov * 0.7})`);
-  grad.addColorStop(1, "rgba(9,13,22,0.92)");
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-  ctx.strokeStyle = "#f59e0b";
-  ctx.lineWidth = 8;
-  ctx.strokeRect(36, 36, canvas.width - 72, canvas.height - 72);
-
-  const isSolo = currentPosterGig && (currentPosterGig.act === "Doulton Gill" || currentPosterGig.act === "Danny Shade");
-  const shadesObj = logos.find((l) => l.id === $("posterShadesLogo").value);
-  const soloObj = logos.find((l) => l.id === $("posterSoloLogo").value);
-  const venueObj = logos.find((l) => l.id === $("posterVenueLogo").value);
-
-  const [shadesImg, soloImg, venueImg] = await Promise.all([
-    loadImg(shadesObj?.dataUrl),
-    loadImg(soloObj?.dataUrl),
-    loadImg(venueObj?.dataUrl)
-  ]);
-
-  ctx.textAlign = "center";
-
-  if (isSolo) {
-    ctx.fillStyle = "#f59e0b";
-    ctx.font = "bold 28px sans-serif";
-    ctx.fillText("THE SHADES PRESENTS", canvas.width / 2, 115);
-
-    if (shadesImg) {
-      const sw = 180;
-      const sh = (shadesImg.height / shadesImg.width) * sw;
-      ctx.drawImage(shadesImg, (canvas.width - sw) / 2, 130, sw, Math.min(sh, 100));
-    }
-
-    if (soloImg) {
-      const aw = 460;
-      const ah = (soloImg.height / soloImg.width) * aw;
-      ctx.drawImage(soloImg, (canvas.width - aw) / 2, 260, aw, Math.min(ah, 240));
-    } else {
-      ctx.fillStyle = "#ffffff";
-      ctx.font = "900 84px sans-serif";
-      ctx.fillText($("posterHeadline").value, canvas.width / 2, 370);
-    }
-  } else {
-    if (shadesImg) {
-      const sw = 480;
-      const sh = (shadesImg.height / shadesImg.width) * sw;
-      ctx.drawImage(shadesImg, (canvas.width - sw) / 2, 120, sw, Math.min(sh, 260));
-    } else {
-      ctx.fillStyle = "#f59e0b";
-      ctx.font = "900 92px sans-serif";
-      ctx.fillText($("posterHeadline").value || "THE SHADES", canvas.width / 2, 270);
-    }
-    ctx.fillStyle = "#ffffff";
-    ctx.font = "bold 34px sans-serif";
-    ctx.fillText("LIVE IN CONCERT", canvas.width / 2, 430);
-  }
-
-  if (venueImg) {
-    const vw = 210;
-    const vh = (venueImg.height / venueImg.width) * vw;
-    ctx.drawImage(venueImg, (canvas.width - vw) / 2, canvas.height - 470, vw, Math.min(vh, 130));
-  }
-
-  ctx.fillStyle = "#f59e0b";
-  ctx.font = "900 48px sans-serif";
-  ctx.fillText($("posterVenueText").value.toUpperCase(), canvas.width / 2, canvas.height - 250);
-
-  ctx.fillStyle = "#ffffff";
-  ctx.font = "bold 38px sans-serif";
-  ctx.fillText($("posterDateText").value, canvas.width / 2, canvas.height - 185);
-
-  ctx.fillStyle = "#cbd5e1";
-  ctx.font = "bold 28px sans-serif";
-  ctx.fillText($("posterTagline").value, canvas.width / 2, canvas.height - 105);
-}
-
-$("btnDownloadPoster").addEventListener("click", () => {
-  const link = document.createElement("a");
-  link.download = `${($("posterHeadline").value || "The-Shades").replace(/\s+/g, "-")}-Poster.png`;
-  link.href = $("posterCanvas").toDataURL("image/png");
-  link.click();
-});
+    venue: \$("gigVenue").value.trim(),
+    area: \$("gigArea").value.trim(),
+    publicPrivacy: \$("gigPublicPrivacy").value,
+    client: \$("gigClient").value.trim(),
+    phone: \$("gigPhone").value.trim(),
+    followUpDate: \$("gigFollowUp").value,
+    loadIn: \$("gigLoadIn").value.trim(),
+    startTime: \$("gigStartTime").value,
+    duration: \$("gigDuration").value.trim(),
+    fee: Number(\$("finFee").value || 0),
+    deposit: Number(\$("finDeposit").value || 0),
+    depositPaid: \$("finDepositPaid").value,
+    payMethod: \$("finPayMethod").value,
+    km: Number(\$("finKm").value || 0),
