@@ -1257,6 +1257,11 @@ function openPosterModal(gig) {
   currentPosterGig = gig;
   const isSolo = gig.act === "Doulton Gill" || gig.act === "Danny Shade";
 
+  // Match accent color automatically to act
+  if (gig.act === "Doulton Gill") $("posterAccent").value = "#38bdf8";
+  else if (gig.act === "Danny Shade") $("posterAccent").value = "#c084fc";
+  else $("posterAccent").value = "#f59e0b";
+
   const shadesLogos = logos.filter((l) => l.category === "shades");
   $("posterShadesLogo").innerHTML = `<option value="">-- Text Badge (The Shades) --</option>` +
     shadesLogos.map((l) => `<option value="${l.id}">${l.name}</option>`).join("");
@@ -1281,6 +1286,9 @@ function openPosterModal(gig) {
   const niceDate = gig.date ? new Date(gig.date + "T12:00:00").toLocaleDateString("en-ZA", { weekday: "short", day: "numeric", month: "short", year: "numeric" }) : "";
   $("posterDateText").value = `${niceDate}${gig.startTime ? " • " + gig.startTime : ""}`;
   $("posterTagline").value = `LIVE MUSIC • BOOKINGS: ${appSettings.phone || ""}`;
+  $("posterEntryBadge").value = "";
+  $("posterPanX").value = 0;
+  $("posterPanY").value = 0;
 
   posterBgImg = null;
   renderPosterCanvas();
@@ -1299,7 +1307,12 @@ $("posterBgUpload").addEventListener("change", (e) => {
   reader.readAsDataURL(file);
 });
 
-["posterFormat", "posterShadesLogo", "posterSoloLogo", "posterVenueLogo", "posterZoom", "posterOverlay", "posterHeadline", "posterVenueText", "posterDateText", "posterTagline"].forEach((id) => {
+[
+  "posterFormat", "posterTemplate", "posterAccent", "posterEntryBadge",
+  "posterShadesLogo", "posterSoloLogo", "posterVenueLogo",
+  "posterZoom", "posterPanX", "posterPanY", "posterOverlay",
+  "posterHeadline", "posterVenueText", "posterDateText", "posterTagline"
+].forEach((id) => {
   $(id).addEventListener("input", renderPosterCanvas);
 });
 
@@ -1313,35 +1326,77 @@ function loadImg(src) {
   });
 }
 
+function wrapText(ctx, text, x, y, maxWidth, lineHeight) {
+  const words = (text || "").split(" ");
+  let line = "";
+  let curY = y;
+  for (let n = 0; n < words.length; n++) {
+    const testLine = line + words[n] + " ";
+    if (ctx.measureText(testLine).width > maxWidth && n > 0) {
+      ctx.fillText(line.trim(), x, curY);
+      line = words[n] + " ";
+      curY += lineHeight;
+    } else {
+      line = testLine;
+    }
+  }
+  ctx.fillText(line.trim(), x, curY);
+  return curY;
+}
+
 async function renderPosterCanvas() {
   const canvas = $("posterCanvas");
-  const isSquare = $("posterFormat").value === "square";
+  const fmt = $("posterFormat").value;
+  const tpl = $("posterTemplate").value;
+  const accent = $("posterAccent").value || "#f59e0b";
+  const entryBadge = $("posterEntryBadge").value.trim().toUpperCase();
+
   canvas.width = 1080;
-  canvas.height = isSquare ? 1080 : 1350;
+  canvas.height = fmt === "square" ? 1080 : fmt === "story" ? 1920 : 1350;
   const ctx = canvas.getContext("2d");
 
   ctx.fillStyle = "#0f172a";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
+  // Background image with Zoom + Pan X/Y
   if (posterBgImg) {
     const zoom = Number($("posterZoom").value || 1);
+    const panX = Number($("posterPanX").value || 0);
+    const panY = Number($("posterPanY").value || 0);
     const scale = Math.max(canvas.width / posterBgImg.width, canvas.height / posterBgImg.height) * zoom;
     const w = posterBgImg.width * scale;
     const h = posterBgImg.height * scale;
-    ctx.drawImage(posterBgImg, (canvas.width - w) / 2, (canvas.height - h) / 2, w, h);
+    ctx.drawImage(posterBgImg, (canvas.width - w) / 2 + panX, (canvas.height - h) / 2 + panY, w, h);
   }
 
+  // Dark overlay
   const ov = Number($("posterOverlay").value || 0.45);
   const grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
-  grad.addColorStop(0, `rgba(9,13,22,${ov + 0.15})`);
-  grad.addColorStop(0.5, `rgba(9,13,22,${ov * 0.7})`);
-  grad.addColorStop(1, "rgba(9,13,22,0.92)");
+  grad.addColorStop(0, `rgba(9,13,22,${Math.min(0.95, ov + 0.15)})`);
+  grad.addColorStop(0.5, `rgba(9,13,22,${ov * 0.65})`);
+  grad.addColorStop(1, "rgba(9,13,22,0.95)");
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-  ctx.strokeStyle = "#f59e0b";
+  // Outer frame
+  ctx.strokeStyle = accent;
   ctx.lineWidth = 8;
   ctx.strokeRect(36, 36, canvas.width - 72, canvas.height - 72);
+
+  // Optional bottom banner panel
+  if (tpl === "banner") {
+    ctx.fillStyle = "rgba(9,13,22,0.88)";
+    ctx.fillRect(40, canvas.height - 400, canvas.width - 80, 360);
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(40, canvas.height - 400);
+    ctx.lineTo(canvas.width - 40, canvas.height - 400);
+    ctx.stroke();
+  } else if (tpl === "split") {
+    ctx.fillStyle = "rgba(15,23,42,0.92)";
+    ctx.fillRect(40, canvas.height - 460, canvas.width - 80, 420);
+  }
 
   const isSolo = currentPosterGig && (currentPosterGig.act === "Doulton Gill" || currentPosterGig.act === "Danny Shade");
   const shadesObj = logos.find((l) => l.id === $("posterShadesLogo").value);
@@ -1355,59 +1410,72 @@ async function renderPosterCanvas() {
   ]);
 
   ctx.textAlign = "center";
+  ctx.shadowColor = "rgba(0,0,0,0.85)";
+  ctx.shadowBlur = 12;
 
+  const topY = tpl === "split" ? 130 : 120;
   if (isSolo) {
-    ctx.fillStyle = "#f59e0b";
+    ctx.fillStyle = accent;
     ctx.font = "bold 28px sans-serif";
-    ctx.fillText("THE SHADES PRESENTS", canvas.width / 2, 115);
-
+    ctx.fillText("THE SHADES PRESENTS", canvas.width / 2, topY);
     if (shadesImg) {
       const sw = 180;
       const sh = (shadesImg.height / shadesImg.width) * sw;
-      ctx.drawImage(shadesImg, (canvas.width - sw) / 2, 130, sw, Math.min(sh, 100));
+      ctx.drawImage(shadesImg, (canvas.width - sw) / 2, topY + 18, sw, Math.min(sh, 100));
     }
-
     if (soloImg) {
       const aw = 460;
       const ah = (soloImg.height / soloImg.width) * aw;
-      ctx.drawImage(soloImg, (canvas.width - aw) / 2, 260, aw, Math.min(ah, 240));
+      ctx.drawImage(soloImg, (canvas.width - aw) / 2, topY + 145, aw, Math.min(ah, 240));
     } else {
       ctx.fillStyle = "#ffffff";
       ctx.font = "900 84px sans-serif";
-      ctx.fillText($("posterHeadline").value, canvas.width / 2, 370);
+      wrapText(ctx, $("posterHeadline").value, canvas.width / 2, topY + 255, 920, 88);
     }
   } else {
     if (shadesImg) {
       const sw = 480;
       const sh = (shadesImg.height / shadesImg.width) * sw;
-      ctx.drawImage(shadesImg, (canvas.width - sw) / 2, 120, sw, Math.min(sh, 260));
+      ctx.drawImage(shadesImg, (canvas.width - sw) / 2, topY, sw, Math.min(sh, 260));
     } else {
-      ctx.fillStyle = "#f59e0b";
+      ctx.fillStyle = accent;
       ctx.font = "900 92px sans-serif";
-      ctx.fillText($("posterHeadline").value || "THE SHADES", canvas.width / 2, 270);
+      wrapText(ctx, $("posterHeadline").value || "THE SHADES", canvas.width / 2, topY + 150, 920, 96);
     }
     ctx.fillStyle = "#ffffff";
     ctx.font = "bold 34px sans-serif";
-    ctx.fillText("LIVE IN CONCERT", canvas.width / 2, 430);
+    ctx.fillText("LIVE IN CONCERT", canvas.width / 2, topY + 310);
   }
 
-  if (venueImg) {
+  // Entry price pill badge
+  if (entryBadge) {
+    ctx.shadowBlur = 0;
+    ctx.font = "900 28px sans-serif";
+    const bw = Math.max(240, ctx.measureText(entryBadge).width + 56);
+    ctx.fillStyle = accent;
+    ctx.fillRect((canvas.width - bw) / 2, canvas.height - 460, bw, 56);
+    ctx.fillStyle = "#090d16";
+    ctx.fillText(entryBadge, canvas.width / 2, canvas.height - 422);
+    ctx.shadowBlur = 12;
+  } else if (venueImg) {
     const vw = 210;
     const vh = (venueImg.height / venueImg.width) * vw;
-    ctx.drawImage(venueImg, (canvas.width - vw) / 2, canvas.height - 470, vw, Math.min(vh, 130));
+    ctx.drawImage(venueImg, (canvas.width - vw) / 2, canvas.height - 520, vw, Math.min(vh, 130));
   }
 
-  ctx.fillStyle = "#f59e0b";
-  ctx.font = "900 48px sans-serif";
-  ctx.fillText($("posterVenueText").value.toUpperCase(), canvas.width / 2, canvas.height - 250);
+  // Auto-wrapped venue line
+  ctx.fillStyle = accent;
+  ctx.font = "900 46px sans-serif";
+  const lastVenueY = wrapText(ctx, $("posterVenueText").value.toUpperCase(), canvas.width / 2, canvas.height - 290, 920, 52);
 
   ctx.fillStyle = "#ffffff";
-  ctx.font = "bold 38px sans-serif";
-  ctx.fillText($("posterDateText").value, canvas.width / 2, canvas.height - 185);
+  ctx.font = "bold 36px sans-serif";
+  ctx.fillText($("posterDateText").value, canvas.width / 2, lastVenueY + 62);
 
   ctx.fillStyle = "#cbd5e1";
-  ctx.font = "bold 28px sans-serif";
-  ctx.fillText($("posterTagline").value, canvas.width / 2, canvas.height - 105);
+  ctx.font = "bold 26px sans-serif";
+  ctx.fillText($("posterTagline").value, canvas.width / 2, canvas.height - 88);
+  ctx.shadowBlur = 0;
 }
 
 $("btnDownloadPoster").addEventListener("click", () => {
@@ -1415,4 +1483,27 @@ $("btnDownloadPoster").addEventListener("click", () => {
   link.download = `${($("posterHeadline").value || "The-Shades").replace(/\s+/g, "-")}-Poster.png`;
   link.href = $("posterCanvas").toDataURL("image/png");
   link.click();
+});
+
+$("btnSharePoster").addEventListener("click", () => {
+  $("posterCanvas").toBlob(async (blob) => {
+    const file = new File([blob], "The-Shades-Poster.png", { type: "image/png" });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      await navigator.share({ files: [file], title: $("posterHeadline").value });
+    } else {
+      alert("Direct sharing isn't supported on this browser — use Download PNG instead.");
+    }
+  });
+});
+
+$("btnCopyCaption").addEventListener("click", () => {
+  const entry = $("posterEntryBadge").value.trim();
+  const caption = [
+    `🎶 ${$("posterHeadline").value} LIVE!`,
+    `📍 ${$("posterVenueText").value}`,
+    `🗓 ${$("posterDateText").value}`,
+    entry ? `🎟 ${entry}` : "",
+    `📞 ${$("posterTagline").value}`
+  ].filter(Boolean).join("\n");
+  navigator.clipboard.writeText(caption).then(() => alert("Social caption copied!"));
 });
