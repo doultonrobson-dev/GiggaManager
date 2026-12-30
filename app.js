@@ -56,6 +56,7 @@ let inquiries = [];
 let venues = [];
 let logos = [];
 let myProfile = {};
+let selectedMenuDate = "";
 let appSettings = {
   bizName: "The Shades Live Music & Production",
   phone: "",
@@ -220,7 +221,6 @@ function listenPublicSchedule() {
   onSnapshot(collection(db, "public_schedule"), (snap) => {
     publicEvents = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
     renderCalendar();
-    if (!isBand) renderUpcomingPublic();
   });
 }
 
@@ -235,7 +235,6 @@ function listenBandData() {
   unsubPrivate = onSnapshot(query(collection(db, "gigs"), orderBy("date", "asc")), (snap) => {
     privateGigs = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
     renderCalendar();
-    renderUpcomingBand();
     renderPipeline();
     updateAlerts();
   });
@@ -342,54 +341,91 @@ function renderCalendar() {
       pill.addEventListener("click", (e) => {
         e.stopPropagation();
         if (isBand) openGigModal(ev);
-        else openGuestInquiry(iso);
+        else openDateMenu(iso);
       });
       cell.appendChild(pill);
     });
 
-    cell.addEventListener("click", () => {
-      if (isBand) openGigModal(null, iso);
-      else openGuestInquiry(iso);
-    });
-
+    cell.addEventListener("click", () => openDateMenu(iso));
     grid.appendChild(cell);
   }
 }
 
-function renderUpcomingPublic() {
-  const today = todayISO();
-  const list = publicEvents
-    .filter((e) => e.date >= today)
-    .sort((a, b) => a.date.localeCompare(b.date))
-    .slice(0, 15);
+// DATE ACTION MENU (VIEW OR INQUIRE)
+function openDateMenu(iso) {
+  selectedMenuDate = iso;
+  const niceDate = new Date(iso + "T12:00:00").toLocaleDateString("en-ZA", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric"
+  });
+  $("dateMenuTitle").textContent = niceDate;
+  $("dateMenuEvents").classList.add("hidden");
+  $("dateMenuEvents").innerHTML = "";
+  $("btnDateAddGig").classList.toggle("hidden", !isBand);
+  $("dateMenuModal").classList.remove("hidden");
+}
 
-  const el = $("upcomingList");
-  if (list.length === 0) {
-    el.innerHTML = `<div class="card muted">No public dates listed yet. Tap any date above to inquire!</div>`;
+$("btnDateView").addEventListener("click", () => {
+  const source = isBand ? privateGigs.filter((g) => g.status !== "Cancelled") : publicEvents;
+  const dayEvents = source.filter((ev) => ev.date === selectedMenuDate);
+  const box = $("dateMenuEvents");
+  box.classList.remove("hidden");
+
+  if (dayEvents.length === 0) {
+    box.innerHTML = `<div class="card muted" style="font-size:0.84rem">No shows booked on this date yet — it looks open!</div>`;
     return;
   }
-  el.innerHTML = list.map((e) => `
-    <div class="card">
+
+  box.innerHTML = dayEvents.map((e) => `
+    <div class="card" style="background:#0f172a;padding:10px">
       <div class="card-top">
-        <strong>${e.date} — ${e.act}</strong>
+        <strong>${e.act}</strong>
         <span class="tag">${e.status || "Booked"}</span>
       </div>
       <div class="card-meta">${e.venue ? e.venue + " • " : ""}${e.area || ""} ${e.startTime ? "• " + e.startTime : ""}</div>
     </div>
   `).join("");
-}
+});
 
-function renderUpcomingBand() {
+$("btnDateInquire").addEventListener("click", () => {
+  $("dateMenuModal").classList.add("hidden");
+  openGuestInquiry(selectedMenuDate);
+});
+
+$("btnDateAddGig").addEventListener("click", () => {
+  $("dateMenuModal").classList.add("hidden");
+  openGigModal(null, selectedMenuDate);
+});
+
+// ALL UPCOMING SHOWS MODAL
+$("btnViewAllUpcoming").addEventListener("click", () => {
   const today = todayISO();
-  const list = privateGigs.filter((g) => g.date >= today && g.status !== "Cancelled").slice(0, 12);
-  const el = $("upcomingList");
+  const list = isBand
+    ? privateGigs.filter((g) => g.date >= today && g.status !== "Cancelled")
+    : publicEvents.filter((e) => e.date >= today).sort((a, b) => a.date.localeCompare(b.date));
+
+  const el = $("upcomingModalList");
   if (list.length === 0) {
-    el.innerHTML = `<div class="card muted">No upcoming gigs logged yet. Click "+ Add Gig / Block" to start.</div>`;
-    return;
+    el.innerHTML = `<div class="card muted">No upcoming shows listed yet.</div>`;
+  } else if (isBand) {
+    el.innerHTML = list.map((g) => renderGigCardHTML(g)).join("");
+    bindGigCardEvents(el);
+  } else {
+    el.innerHTML = list.map((e) => `
+      <div class="card">
+        <div class="card-top">
+          <strong>${e.date} — ${e.act}</strong>
+          <span class="tag">${e.status || "Booked"}</span>
+        </div>
+        <div class="card-meta">${e.venue ? e.venue + " • " : ""}${e.area || ""} ${e.startTime ? "• " + e.startTime : ""}</div>
+      </div>
+    `).join("");
   }
-  el.innerHTML = list.map((g) => renderGigCardHTML(g)).join("");
-  bindGigCardEvents(el);
-}
+
+  $("upcomingModal").classList.remove("hidden");
+});
 
 // PIPELINE & CRM RENDERING
 $("statusFilter").addEventListener("change", renderPipeline);
@@ -483,7 +519,6 @@ $("btnNewGigCal").addEventListener("click", () => openGigModal(null, todayISO())
 $("btnNewGigPipe").addEventListener("click", () => openGigModal(null, todayISO()));
 
 function canEditGig() {
-  // Equal access for both Doulton & Danny
   return isBand;
 }
 
