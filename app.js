@@ -55,6 +55,7 @@ let privateGigs = [];
 let inquiries = [];
 let venues = [];
 let logos = [];
+let myProfile = {};
 let appSettings = {
   bizName: "The Shades Live Music & Production",
   phone: "",
@@ -71,13 +72,14 @@ let unsubInquiries = null;
 let unsubVenues = null;
 let unsubLogos = null;
 let unsubComments = null;
+let unsubProfile = null;
 
 // DOM HELPERS
 const $ = (id) => document.getElementById(id);
 const fmtZAR = (n) => "R " + Number(n || 0).toLocaleString("en-ZA", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 const todayISO = () => new Date().toISOString().split("T")[0];
 
-// AUTH FLOW (Popup with double-click lock to prevent auth/cancelled-popup-request)
+// AUTH FLOW
 $("btnGoogleLogin").addEventListener("click", async () => {
   if (isSigningIn) return;
   isSigningIn = true;
@@ -102,6 +104,44 @@ $("btnGoogleLogin").addEventListener("click", async () => {
 });
 
 $("btnLogout").addEventListener("click", () => signOut(auth));
+
+// CLICKABLE PROFILE PILL
+$("userRoleBadge").addEventListener("click", () => {
+  if (!isBand) return;
+  openProfileModal();
+});
+
+function openProfileModal() {
+  $("profAvatar").src = currentUser?.photoURL || "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%230f172a'/%3E%3Ctext x='32' y='41' font-family='sans-serif' font-size='26' fill='%23f59e0b' text-anchor='middle'%3E%E2%99%AA%3C/text%3E%3C/svg%3E";
+  $("profDisplayName").textContent = myProfile.stageName || bandIdentity.name;
+  $("profEmail").textContent = currentUser?.email || "";
+  $("profStageName").value = myProfile.stageName || bandIdentity.name;
+  $("profPhone").value = myProfile.phone || "";
+  $("profArea").value = myProfile.area || "";
+  $("profFuelRate").value = myProfile.fuelRate ?? appSettings.fuelRate ?? 3.2;
+  $("profBio").value = myProfile.bio || "";
+  $("profileModal").classList.remove("hidden");
+}
+
+$("profileForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const payload = {
+    stageName: $("profStageName").value.trim() || bandIdentity.name,
+    phone: $("profPhone").value.trim(),
+    area: $("profArea").value.trim(),
+    fuelRate: Number($("profFuelRate").value || 3.2),
+    bio: $("profBio").value.trim(),
+    email: currentUser.email,
+    updatedAt: new Date().toLocaleString("en-ZA")
+  };
+  await setDoc(doc(db, "profiles", currentUser.email), payload, { merge: true });
+  alert("Profile saved!");
+});
+
+$("btnJumpBrandSettings").addEventListener("click", () => {
+  $("profileModal").classList.add("hidden");
+  switchTab("brandTab");
+});
 
 onAuthStateChanged(auth, async (user) => {
   if (!user && !isSigningIn) {
@@ -128,8 +168,9 @@ onAuthStateChanged(auth, async (user) => {
 function updateUIForRole() {
   const badge = $("userRoleBadge");
   if (isBand) {
-    badge.textContent = bandIdentity.name;
+    badge.textContent = myProfile.stageName || bandIdentity.name;
     badge.className = "role-pill band";
+    badge.title = "Click to open Profile, Password Management & Gig Guide";
     $("btnGoogleLogin").classList.add("hidden");
     $("btnLogout").classList.remove("hidden");
     $("bandNav").classList.remove("hidden");
@@ -138,6 +179,7 @@ function updateUIForRole() {
   } else {
     badge.textContent = "Guest View";
     badge.className = "role-pill guest";
+    badge.title = "";
     $("btnGoogleLogin").classList.remove("hidden");
     $("btnLogout").classList.add("hidden");
     $("bandNav").classList.add("hidden");
@@ -148,9 +190,10 @@ function updateUIForRole() {
 }
 
 function cleanupBandListeners() {
-  [unsubPrivate, unsubInquiries, unsubVenues, unsubLogos].forEach((u) => u && u());
+  [unsubPrivate, unsubInquiries, unsubVenues, unsubLogos, unsubProfile].forEach((u) => u && u());
   privateGigs = [];
   inquiries = [];
+  myProfile = {};
   $("bandAlertBar").classList.add("hidden");
 }
 
@@ -182,6 +225,13 @@ function listenPublicSchedule() {
 }
 
 function listenBandData() {
+  unsubProfile = onSnapshot(doc(db, "profiles", currentUser.email), (snap) => {
+    if (snap.exists()) {
+      myProfile = snap.data();
+      if (isBand) $("userRoleBadge").textContent = myProfile.stageName || bandIdentity.name;
+    }
+  });
+
   unsubPrivate = onSnapshot(query(collection(db, "gigs"), orderBy("date", "asc")), (snap) => {
     privateGigs = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
     renderCalendar();
@@ -428,17 +478,13 @@ function bindGigCardEvents(container) {
   });
 }
 
-// GIG EDITOR & PERMISSION ENFORCEMENT
+// GIG EDITOR & EQUAL ACCESS
 $("btnNewGigCal").addEventListener("click", () => openGigModal(null, todayISO()));
 $("btnNewGigPipe").addEventListener("click", () => openGigModal(null, todayISO()));
 
-function canEditGig(gig) {
-  if (!gig) return true;
-  if (gig.act === "The Shades") return true;
-  if (gig.act === "Doulton Gill" && bandIdentity.short === "Doulton") return true;
-  if (gig.act === "Danny Shade" && bandIdentity.short === "Danny") return true;
-  if (gig.act === "Unavailable" && gig.ownerEmail === currentUser.email) return true;
-  return false;
+function canEditGig() {
+  // Equal access for both Doulton & Danny
+  return isBand;
 }
 
 function openGigModal(gig = null, presetDate = "") {
@@ -446,7 +492,7 @@ function openGigModal(gig = null, presetDate = "") {
   $("gigId").value = gig ? gig.id : "";
   $("gigModalTitle").textContent = gig ? `${gig.venue || "Gig"} (${gig.act})` : "New Lead / Gig / Block";
 
-  const editable = canEditGig(gig);
+  const editable = canEditGig();
   $("gigFieldset").disabled = !editable;
   $("readOnlyNotice").classList.toggle("hidden", editable);
   $("btnSaveGig").classList.toggle("hidden", !editable);
@@ -509,7 +555,7 @@ function openGigModal(gig = null, presetDate = "") {
 ["finFee", "finDeposit", "finDepositPaid", "finKm", "finFuel", "finSoundCost", "finTolls", "finOtherCost", "finSplitPct", "gigAct"].forEach((id) => {
   $(id).addEventListener("input", () => {
     if (id === "finKm") {
-      const est = Math.round(Number($("finKm").value || 0) * Number(appSettings.fuelRate || 3.2));
+      const est = Math.round(Number($("finKm").value || 0) * Number(myProfile.fuelRate || appSettings.fuelRate || 3.2));
       $("fuelHint").textContent = `(Est: R${est})`;
       if (Number($("finFuel").value) === 0) $("finFuel").value = est;
     }
@@ -583,7 +629,7 @@ $("gigForm").addEventListener("submit", async (e) => {
     splitPct: Number($("finSplitPct").value || 50),
     notes: $("gigNotes").value.trim(),
     ownerEmail: existing?.ownerEmail || currentUser.email,
-    lastEditedBy: bandIdentity.name,
+    lastEditedBy: myProfile.stageName || bandIdentity.name,
     lastEditedAt: new Date().toLocaleString("en-ZA")
   };
 
@@ -638,7 +684,7 @@ $("btnPostComment").addEventListener("click", async () => {
   if (!gigId || !text) return;
   await addDoc(collection(db, "gigs", gigId, "comments"), {
     text,
-    authorName: bandIdentity.name,
+    authorName: myProfile.stageName || bandIdentity.name,
     authorEmail: currentUser.email,
     timeStr: new Date().toLocaleString("en-ZA"),
     createdAt: serverTimestamp()
