@@ -151,19 +151,19 @@
             <label>Business / Trading Name</label>
             <input type="text" id="setBizName" placeholder="The Shades Live Music & Production" />
             <label>Phone / WhatsApp</label>
-            <input type="tel" id="setPhone" placeholder="e.g. 082 123 4567" />
+            <input type="tel" id="setPhone" placeholder="e.g. 084 769 8630" />
             <label>Email</label>
             <input type="email" id="setEmail" placeholder="doultonrobson@gmail.com" />
             <label>Bank Name</label>
-            <input type="text" id="setBank" placeholder="e.g. Capitec / FNB" />
+            <input type="text" id="setBank" placeholder="e.g. Capitec Savings" />
             <label>Account Holder</label>
-            <input type="text" id="setAccHolder" placeholder="Account holder name" />
+            <input type="text" id="setAccHolder" placeholder="DG Robson" />
             <label>Account Number &amp; Branch Code</label>
-            <input type="text" id="setAccNum" placeholder="e.g. 16295 12549" />
+            <input type="text" id="setAccNum" placeholder="16295 12549" />
             <label>Default Fuel Rate (ZAR / km)</label>
             <input type="number" step="0.1" id="setFuelRate" placeholder="3.2" />
-            <label>Standard Invoice Terms</label>
-            <textarea id="setTerms" rows="3"></textarea>
+            <label>Standard Invoice Terms (optional)</label>
+            <textarea id="setTerms" rows="3" placeholder="Leave blank to hide terms on invoice"></textarea>
             <button type="submit" class="btn btn-gold">Save Settings</button>
           </form>
         </div>
@@ -513,32 +513,54 @@
               </select>
             </div>
             <div>
-              <label>Entry / Ticket Badge (Optional)</label>
-              <input type="text" id="posterEntryBadge" placeholder="e.g. FREE ENTRY / R100 DOOR" />
+              <label>Frame Style</label>
+              <select id="posterFrame">
+                <option value="solid">Solid Frame</option>
+                <option value="double">Double Line Frame</option>
+                <option value="none">No Frame (Full Bleed)</option>
+              </select>
             </div>
           </div>
 
-          <label>Background Photo</label>
-          <input type="file" id="posterBgUpload" accept="image/*" />
+          <!-- BACKGROUND & EXTRA IMAGE -->
+          <div class="grid-2">
+            <div>
+              <label>Background Photo</label>
+              <input type="file" id="posterBgUpload" accept="image/*" />
+            </div>
+            <div>
+              <label>+ Extra Image / Cutout</label>
+              <input type="file" id="posterExtraUpload" accept="image/*" />
+            </div>
+          </div>
 
           <div class="grid-3">
             <div>
-              <label>Zoom</label>
+              <label>BG Zoom</label>
               <input type="range" id="posterZoom" min="1" max="2.5" step="0.05" value="1" />
             </div>
             <div>
-              <label>Pan X</label>
+              <label>BG Pan X</label>
               <input type="range" id="posterPanX" min="-300" max="300" step="10" value="0" />
             </div>
             <div>
-              <label>Pan Y</label>
+              <label>BG Pan Y</label>
               <input type="range" id="posterPanY" min="-300" max="300" step="10" value="0" />
             </div>
           </div>
 
-          <label>Dark Overlay</label>
-          <input type="range" id="posterOverlay" min="0" max="0.85" step="0.05" value="0.45" />
+          <div class="grid-2">
+            <div>
+              <label>Dark Overlay</label>
+              <input type="range" id="posterOverlay" min="0" max="0.85" step="0.05" value="0.45" />
+            </div>
+            <div>
+              <label>BG Blur</label>
+              <input type="range" id="posterBgBlur" min="0" max="12" step="1" value="0" />
+            </div>
+          </div>
 
+          <!-- LOGOS -->
           <label>The Shades Logo</label>
           <select id="posterShadesLogo"></select>
           <label id="posterSoloLogoLabel" class="hidden">Solo Act Logo</label>
@@ -546,13 +568,82 @@
           <label>Venue Logo</label>
           <select id="posterVenueLogo"></select>
 
-          <label>Headline</label>
+          <!-- LAYER POSITIONING (X / Y / SIZE / OPACITY) -->
+          <div class="layer-box">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px">
+              <label style="margin:0;color:var(--gold)">Move Logo / Image Layer</label>
+              <button type="button" id="btnResetLayer" class="btn btn-ghost btn-sm" style="padding:2px 8px;font-size:0.72rem">Reset</button>
+            </div>
+            <select id="posterLayerSelect" style="margin-bottom:8px">
+              <option value="shades">The Shades Logo</option>
+              <option value="solo">Solo Act Logo</option>
+              <option value="venue">Venue Logo</option>
+              <option value="extra">Extra Image</option>
+            </select>
+            <div class="grid-2">
+              <div>
+                <label>X Axis</label>
+                <input type="range" id="layerX" min="-500" max="500" step="5" value="0" />
+              </div>
+              <div>
+                <label>Y Axis</label>
+                <input type="range" id="layerY" min="-700" max="700" step="5" value="0" />
+              </div>
+            </div>
+            <div class="grid-2">
+              <div>
+                <label>Size</label>
+                <input type="range" id="layerScale" min="0.2" max="2.5" step="0.05" value="1" />
+              </div>
+              <div>
+                <label>Opacity</label>
+                <input type="range" id="layerOpacity" min="0.1" max="1" step="0.05" value="1" />
+              </div>
+            </div>
+          </div>
+
+          <!-- TEXT VISIBILITY & STYLING -->
+          <div class="toggle-row">
+            <label><input type="checkbox" id="showPresents" checked /> "THE SHADES PRESENTS"</label>
+            <label><input type="checkbox" id="showLiveTag" checked /> "LIVE IN CONCERT"</label>
+            <label><input type="checkbox" id="posterTextOutline" /> Text Outline</label>
+          </div>
+
+          <div class="grid-2">
+            <div>
+              <label>Font Style</label>
+              <select id="posterFont">
+                <option value="sans-serif">Modern Sans</option>
+                <option value="Impact, sans-serif">Impact / Bold Rock</option>
+                <option value="Georgia, serif">Classic Serif</option>
+                <option value="'Trebuchet MS', sans-serif">Clean Display</option>
+                <option value="'Courier New', monospace">Typewriter</option>
+              </select>
+            </div>
+            <div>
+              <label>Headline Color</label>
+              <input type="color" id="posterHeadlineColor" value="#ffffff" style="height:36px;padding:2px" />
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div>
+              <label>Venue / Date Color</label>
+              <input type="color" id="posterSubColor" value="#f59e0b" style="height:36px;padding:2px" />
+            </div>
+            <div>
+              <label>Entry Badge (leave blank to hide)</label>
+              <input type="text" id="posterEntryBadge" placeholder="FREE ENTRY / R100 DOOR" />
+            </div>
+          </div>
+
+          <label>Headline (leave blank to hide)</label>
           <input type="text" id="posterHeadline" />
-          <label>Venue Line</label>
+          <label>Venue Line (leave blank to hide)</label>
           <input type="text" id="posterVenueText" />
-          <label>Date &amp; Time Line</label>
+          <label>Date &amp; Time Line (leave blank to hide)</label>
           <input type="text" id="posterDateText" />
-          <label>Bottom Tagline</label>
+          <label>Bottom Tagline (leave blank to hide)</label>
           <input type="text" id="posterTagline" />
 
           <div class="modal-actions" style="margin-top:6px">
@@ -617,7 +708,7 @@
           <label>Stage / Display Name</label>
           <input type="text" id="profStageName" placeholder="e.g. Doulton Gill / Danny Shade" />
           <label>Phone / WhatsApp</label>
-          <input type="tel" id="profPhone" placeholder="e.g. 082 123 4567" />
+          <input type="tel" id="profPhone" placeholder="e.g. 084 769 8630" />
           <label>Home Base / Area</label>
           <input type="text" id="profArea" placeholder="e.g. Modjadjiskloof / Gauteng" />
           <label>Personal Fuel Rate (ZAR / km)</label>
