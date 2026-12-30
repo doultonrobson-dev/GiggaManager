@@ -398,6 +398,33 @@ input:focus, select:focus, textarea:focus {
 }
 .guide-list strong { color: var(--text); }
 
+/* POSTER LAYER & TOGGLE CONTROLS */
+.layer-box {
+  background: #0f172a;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 10px;
+  margin-top: 4px;
+}
+.toggle-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 0.78rem;
+  color: var(--muted);
+  margin: 4px 0;
+}
+.toggle-row label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  cursor: pointer;
+}
+.toggle-row input[type="checkbox"] {
+  width: auto;
+}
+
 /* COMMENTS & LOGOS */
 .comments-box {
   margin-top: 16px;
@@ -460,7 +487,6 @@ input:focus, select:focus, textarea:focus {
 }
 .inv-table th { background: #f1f5f9; }
 .inv-totals { text-align: right; margin-bottom: 14px; }
-/* INVOICE STAMP */
 .inv-stamp {
   display: inline-block;
   border: 2px solid #16a34a;
