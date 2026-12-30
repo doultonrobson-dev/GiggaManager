@@ -159,7 +159,7 @@
             <label>Account Holder</label>
             <input type="text" id="setAccHolder" placeholder="Account holder name" />
             <label>Account Number &amp; Branch Code</label>
-            <input type="text" id="setAccNum" placeholder="e.g. 1234567890 (Branch 470010)" />
+            <input type="text" id="setAccNum" placeholder="e.g. 16295 12549" />
             <label>Default Fuel Rate (ZAR / km)</label>
             <input type="number" step="0.1" id="setFuelRate" placeholder="3.2" />
             <label>Standard Invoice Terms</label>
@@ -435,7 +435,7 @@
     </div>
   </div>
 
-<!-- MODAL 3: AUTO-FILL QUOTE / CONFIRMATION / ZAR INVOICE -->
+  <!-- MODAL 3: AUTO-FILL QUOTE / CONFIRMATION / ZAR INVOICE -->
   <div id="invoiceModal" class="modal hidden">
     <div class="modal-content modal-lg">
       <div class="modal-header">
@@ -473,7 +473,101 @@
     </div>
   </div>
 
-  
+  <!-- MODAL 4: 60-SECOND POSTER STUDIO ("THE SHADES PRESENTS...") -->
+  <div id="posterModal" class="modal hidden">
+    <div class="modal-content modal-lg">
+      <div class="modal-header">
+        <h3>Poster Studio ("The Shades Presents...")</h3>
+        <button class="btn-close" data-close="posterModal">&times;</button>
+      </div>
+      <div class="grid-2">
+        <div class="stack-form">
+          <div class="grid-2">
+            <div>
+              <label>Format</label>
+              <select id="posterFormat">
+                <option value="portrait">Portrait (1080×1350)</option>
+                <option value="square">Square (1080×1080)</option>
+                <option value="story">Story / Status (1080×1920)</option>
+              </select>
+            </div>
+            <div>
+              <label>Layout Template</label>
+              <select id="posterTemplate">
+                <option value="classic">Classic Centered</option>
+                <option value="banner">Bottom Third Banner</option>
+                <option value="split">Split Promo Card</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div>
+              <label>Accent Color</label>
+              <select id="posterAccent">
+                <option value="#f59e0b">The Shades Gold</option>
+                <option value="#38bdf8">Doulton Electric Blue</option>
+                <option value="#c084fc">Danny Vibrant Purple</option>
+                <option value="#22c55e">Emerald Green</option>
+                <option value="#f87171">Rock Red</option>
+              </select>
+            </div>
+            <div>
+              <label>Entry / Ticket Badge (Optional)</label>
+              <input type="text" id="posterEntryBadge" placeholder="e.g. FREE ENTRY / R100 DOOR" />
+            </div>
+          </div>
+
+          <label>Background Photo</label>
+          <input type="file" id="posterBgUpload" accept="image/*" />
+
+          <div class="grid-3">
+            <div>
+              <label>Zoom</label>
+              <input type="range" id="posterZoom" min="1" max="2.5" step="0.05" value="1" />
+            </div>
+            <div>
+              <label>Pan X</label>
+              <input type="range" id="posterPanX" min="-300" max="300" step="10" value="0" />
+            </div>
+            <div>
+              <label>Pan Y</label>
+              <input type="range" id="posterPanY" min="-300" max="300" step="10" value="0" />
+            </div>
+          </div>
+
+          <label>Dark Overlay</label>
+          <input type="range" id="posterOverlay" min="0" max="0.85" step="0.05" value="0.45" />
+
+          <label>The Shades Logo</label>
+          <select id="posterShadesLogo"></select>
+          <label id="posterSoloLogoLabel" class="hidden">Solo Act Logo</label>
+          <select id="posterSoloLogo" class="hidden"></select>
+          <label>Venue Logo</label>
+          <select id="posterVenueLogo"></select>
+
+          <label>Headline</label>
+          <input type="text" id="posterHeadline" />
+          <label>Venue Line</label>
+          <input type="text" id="posterVenueText" />
+          <label>Date &amp; Time Line</label>
+          <input type="text" id="posterDateText" />
+          <label>Bottom Tagline</label>
+          <input type="text" id="posterTagline" />
+
+          <div class="modal-actions" style="margin-top:6px">
+            <button type="button" id="btnDownloadPoster" class="btn btn-gold">Download PNG</button>
+            <button type="button" id="btnSharePoster" class="btn btn-outline">Share</button>
+            <button type="button" id="btnCopyCaption" class="btn btn-ghost">Copy Caption</button>
+          </div>
+        </div>
+
+        <div style="text-align:center">
+          <canvas id="posterCanvas" style="max-width:100%;border-radius:8px;border:1px solid var(--border)"></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <!-- MODAL 5: ADD VENUE -->
   <div id="venueModal" class="modal hidden">
