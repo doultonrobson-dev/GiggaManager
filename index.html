@@ -39,7 +39,7 @@
   <section id="guestBanner" class="guest-banner">
     <div>
       <h2>Live Availability &amp; Booking Portal</h2>
-      <p>Check open dates for <em>The Shades</em>, <em>Doulton Gill</em>, or <em>Danny Shade</em>—tap any date to request a booking.</p>
+      <p>Check open dates for <em>The Shades</em>, <em>Doulton Gill</em>, or <em>Danny Shade</em>—tap any date to view or request a booking.</p>
     </div>
     <button id="btnOpenInquiry" class="btn btn-gold">+ Request a Booking</button>
   </section>
@@ -81,8 +81,9 @@
       </div>
       <div id="calendarGrid" class="cal-grid"></div>
 
-      <h3 class="section-title">Upcoming Schedule</h3>
-      <div id="upcomingList" class="card-list"></div>
+      <div class="upcoming-cta">
+        <button id="btnViewAllUpcoming" class="btn btn-outline">View All Upcoming Shows &rarr;</button>
+      </div>
     </section>
 
     <!-- TAB 2: CRM & LEADS PIPELINE -->
@@ -413,171 +414,4 @@
         <label>Type of Event / Occasion *</label>
         <select id="inqOccasion" required>
           <option value="">-- Select Occasion --</option>
-          <option value="Bar / Restaurant">Bar / Restaurant</option>
-          <option value="Birthday">Birthday</option>
-          <option value="Wedding">Wedding</option>
-          <option value="Corporate">Corporate</option>
-          <option value="Festival / Market Day">Festival / Market Day</option>
-          <option value="Other">Other Private Function</option>
-        </select>
-        <div id="dynamicOccasionFields" class="stack-form hidden"></div>
-        <label>Do You Need Sound / PA Provided?</label>
-        <select id="inqSound">
-          <option value="Yes - Full PA & Lighting">Yes — Full PA &amp; Lighting</option>
-          <option value="Yes - Small Acoustic PA">Yes — Small Acoustic PA</option>
-          <option value="No - Venue Has Sound">No — Venue Has Sound</option>
-        </select>
-        <label>Additional Notes</label>
-        <textarea id="inqExtra" rows="2" placeholder="Any song requests or special details..."></textarea>
-        <button type="submit" class="btn btn-gold">Send Booking Inquiry</button>
-      </form>
-    </div>
-  </div>
-
-  <!-- MODAL 3: AUTO-FILL BOOKING CONFIRMATION & ZAR INVOICE -->
-  <div id="invoiceModal" class="modal hidden">
-    <div class="modal-content modal-lg">
-      <div class="modal-header">
-        <h3>Booking Confirmation &amp; Invoice</h3>
-        <button class="btn-close" data-close="invoiceModal">&times;</button>
-      </div>
-      <div id="invoicePrintable" class="invoice-paper"></div>
-      <div class="modal-actions">
-        <button type="button" id="btnPrintInvoice" class="btn btn-gold">Print / Save PDF</button>
-        <button type="button" id="btnDownloadInvoicePng" class="btn btn-outline">Download PNG</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- MODAL 4: 60-SECOND POSTER STUDIO -->
-  <div id="posterModal" class="modal hidden">
-    <div class="modal-content modal-lg">
-      <div class="modal-header">
-        <h3>Poster Studio ("The Shades Presents...")</h3>
-        <button class="btn-close" data-close="posterModal">&times;</button>
-      </div>
-      <div class="grid-2">
-        <div class="stack-form">
-          <label>Format</label>
-          <select id="posterFormat">
-            <option value="portrait">Portrait (1080×1350 — Instagram / WhatsApp)</option>
-            <option value="square">Square (1080×1080 — Facebook Feed)</option>
-          </select>
-          <label>Background Photo</label>
-          <input type="file" id="posterBgUpload" accept="image/*" />
-          <label>Photo Zoom</label>
-          <input type="range" id="posterZoom" min="1" max="2.5" step="0.05" value="1" />
-          <label>Dark Overlay</label>
-          <input type="range" id="posterOverlay" min="0" max="0.85" step="0.05" value="0.45" />
-          <label>The Shades Logo</label>
-          <select id="posterShadesLogo"></select>
-          <label id="posterSoloLogoLabel" class="hidden">Solo Act Logo</label>
-          <select id="posterSoloLogo" class="hidden"></select>
-          <label>Venue Logo</label>
-          <select id="posterVenueLogo"></select>
-          <label>Headline</label>
-          <input type="text" id="posterHeadline" />
-          <label>Venue Line</label>
-          <input type="text" id="posterVenueText" />
-          <label>Date &amp; Time Line</label>
-          <input type="text" id="posterDateText" />
-          <label>Bottom Tagline</label>
-          <input type="text" id="posterTagline" />
-          <button type="button" id="btnDownloadPoster" class="btn btn-gold">Download Poster PNG</button>
-        </div>
-        <div style="text-align:center">
-          <canvas id="posterCanvas" style="max-width:100%;border-radius:8px;border:1px solid var(--border)"></canvas>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- MODAL 5: ADD VENUE -->
-  <div id="venueModal" class="modal hidden">
-    <div class="modal-content">
-      <div class="modal-header">
-        <h3>Add Saved Venue</h3>
-        <button class="btn-close" data-close="venueModal">&times;</button>
-      </div>
-      <form id="venueForm" class="stack-form">
-        <label>Venue Name *</label>
-        <input type="text" id="venName" required />
-        <label>Area / Town *</label>
-        <input type="text" id="venArea" required />
-        <label>Contact Person</label>
-        <input type="text" id="venContact" />
-        <label>Phone / WhatsApp</label>
-        <input type="tel" id="venPhone" />
-        <label>Typical Rate (ZAR)</label>
-        <input type="number" id="venRate" value="0" />
-        <label>Venue Notes</label>
-        <textarea id="venNotes" rows="2"></textarea>
-        <button type="submit" class="btn btn-gold">Save Venue</button>
-      </form>
-    </div>
-  </div>
-
-  <!-- MODAL 6: BAND PROFILE, PASSWORD MANAGEMENT & GIG GUIDE -->
-  <div id="profileModal" class="modal hidden">
-    <div class="modal-content modal-lg">
-      <div class="modal-header">
-        <h3>Profile, Security &amp; Gig Guide</h3>
-        <button class="btn-close" data-close="profileModal">&times;</button>
-      </div>
-
-      <div class="profile-head">
-        <img id="profAvatar" class="profile-avatar" src="" alt="Profile" />
-        <div>
-          <h4 id="profDisplayName">Band Member</h4>
-          <p id="profEmail" class="muted" style="font-size:0.84rem"></p>
-          <span class="tag">Full Band Access (Equal Permissions)</span>
-        </div>
-      </div>
-
-      <div class="grid-2">
-        <form id="profileForm" class="stack-form">
-          <h4 class="section-divider" style="margin-top:0;border-top:none;padding-top:0">Your Profile Details</h4>
-          <label>Stage / Display Name</label>
-          <input type="text" id="profStageName" placeholder="e.g. Doulton Gill / Danny Shade" />
-          <label>Phone / WhatsApp</label>
-          <input type="tel" id="profPhone" placeholder="e.g. 082 123 4567" />
-          <label>Home Base / Area</label>
-          <input type="text" id="profArea" placeholder="e.g. Modjadjiskloof / Gauteng" />
-          <label>Personal Fuel Rate (ZAR / km)</label>
-          <input type="number" step="0.1" id="profFuelRate" placeholder="e.g. 3.20" />
-          <label>Short Bio / Poster Tagline</label>
-          <textarea id="profBio" rows="2" placeholder="Live vocalist, guitarist &amp; bassist..."></textarea>
-          <button type="submit" class="btn btn-gold">Save Profile</button>
-        </form>
-
-        <div class="stack-form">
-          <div class="card" style="background:#0f172a">
-            <h4 style="color:var(--gold);margin-bottom:6px">Password &amp; Account Security</h4>
-            <p class="muted" style="font-size:0.82rem;margin-bottom:10px">
-              This app uses your <strong>Google Sign-In</strong> account—there is no separate app password to lose or leak.
-            </p>
-            <a class="btn btn-outline btn-sm" href="https://myaccount.google.com/security" target="_blank" rel="noopener">
-              Manage Google Password &amp; 2FA
-            </a>
-            <button type="button" id="btnJumpBrandSettings" class="btn btn-ghost btn-sm" style="margin-top:8px">
-              Open Brand &amp; Bank Settings
-            </button>
-          </div>
-
-          <div class="card" style="background:#0f172a">
-            <h4 style="color:var(--gold);margin-bottom:6px">Quick Gig Guide</h4>
-            <ul class="guide-list">
-              <li><strong>Before Booking:</strong> Check calendar conflicts &amp; send the dynamic inquiry link to clients.</li>
-              <li><strong>On Confirmation:</strong> Mark status as <em>Booked</em>, generate the ZAR Invoice/Confirmation, and send on WhatsApp.</li>
-              <li><strong>Show Day:</strong> Confirm power supply, load-in time, PA/sound rig, and extension leads.</li>
-              <li><strong>After the Gig:</strong> Log final fuel/sound costs, verify EFT/Cash balance paid, and check the duo split.</li>
-            </ul>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <script type="module" src="app.js"></script>
-</body>
-</html>
+          <option value="Bar
