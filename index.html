@@ -435,63 +435,45 @@
     </div>
   </div>
 
-  <!-- MODAL 3: AUTO-FILL BOOKING CONFIRMATION & ZAR INVOICE -->
+<!-- MODAL 3: AUTO-FILL QUOTE / CONFIRMATION / ZAR INVOICE -->
   <div id="invoiceModal" class="modal hidden">
     <div class="modal-content modal-lg">
       <div class="modal-header">
-        <h3>Booking Confirmation &amp; Invoice</h3>
+        <h3>Invoice &amp; Booking Confirmation</h3>
         <button class="btn-close" data-close="invoiceModal">&times;</button>
       </div>
+
+      <div class="grid-3" style="margin-bottom:12px">
+        <div>
+          <label>Document Type</label>
+          <select id="invDocType">
+            <option value="BOOKING CONFIRMATION & INVOICE">Confirmation &amp; Invoice</option>
+            <option value="QUOTE">Quote</option>
+            <option value="TAX / FINAL INVOICE">Final Invoice</option>
+          </select>
+        </div>
+        <div>
+          <label>Optional Extra / Bar Tab / Rider Note</label>
+          <input type="text" id="invPerkNote" placeholder="e.g. R300 bar tab included" />
+        </div>
+        <div>
+          <label>Address Line (Optional)</label>
+          <input type="text" id="invAddress" placeholder="43 Uitzicht Dr, Modjadjiskloof" />
+        </div>
+      </div>
+
       <div id="invoicePrintable" class="invoice-paper"></div>
+
       <div class="modal-actions">
         <button type="button" id="btnPrintInvoice" class="btn btn-gold">Print / Save PDF</button>
-        <button type="button" id="btnDownloadInvoicePng" class="btn btn-outline">Download PNG</button>
+        <button type="button" id="btnDownloadInvoicePng" class="btn btn-outline">Download Styled PNG</button>
+        <button type="button" id="btnShareInvoice" class="btn btn-ghost">Share (WhatsApp)</button>
+        <button type="button" id="btnCopyInvoiceWa" class="btn btn-ghost">Copy WhatsApp Summary</button>
       </div>
     </div>
   </div>
 
-  <!-- MODAL 4: 60-SECOND POSTER STUDIO -->
-  <div id="posterModal" class="modal hidden">
-    <div class="modal-content modal-lg">
-      <div class="modal-header">
-        <h3>Poster Studio ("The Shades Presents...")</h3>
-        <button class="btn-close" data-close="posterModal">&times;</button>
-      </div>
-      <div class="grid-2">
-        <div class="stack-form">
-          <label>Format</label>
-          <select id="posterFormat">
-            <option value="portrait">Portrait (1080×1350 — Instagram / WhatsApp)</option>
-            <option value="square">Square (1080×1080 — Facebook Feed)</option>
-          </select>
-          <label>Background Photo</label>
-          <input type="file" id="posterBgUpload" accept="image/*" />
-          <label>Photo Zoom</label>
-          <input type="range" id="posterZoom" min="1" max="2.5" step="0.05" value="1" />
-          <label>Dark Overlay</label>
-          <input type="range" id="posterOverlay" min="0" max="0.85" step="0.05" value="0.45" />
-          <label>The Shades Logo</label>
-          <select id="posterShadesLogo"></select>
-          <label id="posterSoloLogoLabel" class="hidden">Solo Act Logo</label>
-          <select id="posterSoloLogo" class="hidden"></select>
-          <label>Venue Logo</label>
-          <select id="posterVenueLogo"></select>
-          <label>Headline</label>
-          <input type="text" id="posterHeadline" />
-          <label>Venue Line</label>
-          <input type="text" id="posterVenueText" />
-          <label>Date &amp; Time Line</label>
-          <input type="text" id="posterDateText" />
-          <label>Bottom Tagline</label>
-          <input type="text" id="posterTagline" />
-          <button type="button" id="btnDownloadPoster" class="btn btn-gold">Download Poster PNG</button>
-        </div>
-        <div style="text-align:center">
-          <canvas id="posterCanvas" style="max-width:100%;border-radius:8px;border:1px solid var(--border)"></canvas>
-        </div>
-      </div>
-    </div>
-  </div>
+  
 
   <!-- MODAL 5: ADD VENUE -->
   <div id="venueModal" class="modal hidden">
