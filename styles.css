@@ -460,3 +460,40 @@ input:focus, select:focus, textarea:focus {
 }
 .inv-table th { background: #f1f5f9; }
 .inv-totals { text-align: right; margin-bottom: 14px; }
+/* INVOICE STAMP */
+.inv-stamp {
+  display: inline-block;
+  border: 2px solid #16a34a;
+  color: #16a34a;
+  font-weight: 900;
+  font-size: 0.78rem;
+  padding: 2px 8px;
+  border-radius: 4px;
+  letter-spacing: 0.8px;
+  margin-top: 6px;
+}
+
+/* CLEAN A4 PRINT-TO-PDF */
+@media print {
+  body * { visibility: hidden; }
+  #invoicePrintable, #invoicePrintable * { visibility: visible; }
+  #invoiceModal {
+    position: static !important;
+    background: #ffffff !important;
+    padding: 0 !important;
+  }
+  #invoiceModal .modal-content {
+    border: none !important;
+    box-shadow: none !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  #invoicePrintable {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    padding: 24px;
+  }
+}
