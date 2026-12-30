@@ -902,31 +902,62 @@ function renderVenues() {
   `).join("");
 }
 
-// AUTO-FILL BOOKING CONFIRMATION & ZAR INVOICE
+// AUTO-FILL BOOKING CONFIRMATION, QUOTE & ZAR INVOICE
+let currentInvoiceGig = null;
+
 function openInvoiceModal(gig) {
+  currentInvoiceGig = gig;
+  $("invDocType").value = gig.status === "Quoted" ? "QUOTE" : gig.status === "Completed" ? "TAX / FINAL INVOICE" : "BOOKING CONFIRMATION & INVOICE";
+  $("invAddress").value = $("invAddress").value || "43 Uitzicht Dr, Modjadjiskloof";
+  renderInvoicePreview();
+  $("invoiceModal").classList.remove("hidden");
+}
+
+["invDocType", "invPerkNote", "invAddress"].forEach((id) => {
+  $(id).addEventListener("input", renderInvoicePreview);
+});
+
+function getInvoiceMeta(gig) {
   const invNum = `SHD-${(gig.date || "2026").replace(/-/g, "").slice(2, 8)}-${gig.id.slice(0, 3).toUpperCase()}`;
   const fee = Number(gig.fee || 0);
   const dep = Number(gig.deposit || 0);
   const depPaid = gig.depositPaid === "Yes";
-  const bal = depPaid ? Math.max(0, fee - dep) : fee;
+  const isCompleted = gig.status === "Completed";
+  const bal = isCompleted ? 0 : depPaid ? Math.max(0, fee - dep) : fee;
+  const docType = $("invDocType").value || "BOOKING CONFIRMATION & INVOICE";
+  const perkNote = $("invPerkNote").value.trim();
+  const address = $("invAddress").value.trim();
+  const bank = appSettings.bank || "Capitec Savings";
+  const accHolder = appSettings.accHolder || "DG Robson";
+  const accNum = appSettings.accNum || "16295 12549";
+  const stamp = isCompleted ? "PAID IN FULL" : depPaid ? "DEPOSIT PAID" : "";
+  return { invNum, fee, dep, depPaid, isCompleted, bal, docType, perkNote, address, bank, accHolder, accNum, stamp };
+}
+
+function renderInvoicePreview() {
+  if (!currentInvoiceGig) return;
+  const gig = currentInvoiceGig;
+  const m = getInvoiceMeta(gig);
   const shadesLogo = logos.find((l) => l.category === "shades");
 
   $("invoicePrintable").innerHTML = `
     <div class="inv-head">
       <div>
         ${shadesLogo ? `<img src="${shadesLogo.dataUrl}" style="max-height:60px;margin-bottom:6px;display:block;" />` : ""}
-        <h2>BOOKING CONFIRMATION & INVOICE</h2>
+        <h2>${m.docType}</h2>
         <p><strong>${appSettings.bizName}</strong></p>
-        <p>${appSettings.phone} | ${appSettings.email}</p>
+        ${m.address ? `<p>${m.address}</p>` : ""}
+        <p>${appSettings.phone ? appSettings.phone + " | " : ""}${appSettings.email}</p>
       </div>
       <div style="text-align:right">
-        <p><strong>Ref #:</strong> ${invNum}</p>
+        <p><strong>Ref #:</strong> ${m.invNum}</p>
         <p><strong>Issued:</strong> ${todayISO()}</p>
-        <p><strong>Status:</strong> CONFIRMED BOOKING</p>
+        <p><strong>Status:</strong> ${gig.status.toUpperCase()}</p>
+        ${m.stamp ? `<span class="inv-stamp">${m.stamp}</span>` : ""}
       </div>
     </div>
 
-    <div style="display:flex;justify-content:space-between;margin-bottom:14px;">
+    <div style="display:flex;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px;">
       <div>
         <strong>BILL TO / EVENT HOST:</strong><br/>
         ${gig.client || gig.venue}<br/>
@@ -949,64 +980,199 @@ function openInvoiceModal(gig) {
         <tr>
           <td>Live Musical Performance — <strong>${gig.act}</strong></td>
           <td>${gig.soundType || "Full Performance"} • ${gig.venue}, ${gig.area}</td>
-          <td>${fmtZAR(fee)}</td>
+          <td>${fmtZAR(m.fee)}</td>
         </tr>
+        ${m.perkNote ? `<tr><td>Additional / Perks / Rider</td><td>${m.perkNote}</td><td>Included</td></tr>` : ""}
       </tbody>
     </table>
 
     <div class="inv-totals">
-      <p>Total Performance Fee: <strong>${fmtZAR(fee)}</strong></p>
-      <p>Booking Deposit (${depPaid ? "PAID" : "Required"}): <strong>${fmtZAR(dep)}</strong></p>
-      <p style="font-size:1.15rem;margin-top:4px;">Balance Due: <strong>${fmtZAR(bal)}</strong></p>
+      <p>Total Performance Fee: <strong>${fmtZAR(m.fee)}</strong></p>
+      <p>Booking Deposit (${m.depPaid ? "PAID" : "Required"}): <strong>${fmtZAR(m.dep)}</strong></p>
+      <p style="font-size:1.15rem;margin-top:4px;">Balance Due: <strong>${fmtZAR(m.bal)}</strong></p>
     </div>
 
     <div style="background:#f8fafc;border:1px solid #cbd5e1;padding:12px;border-radius:6px;font-size:0.85rem;">
       <strong>EFT BANKING DETAILS (ZAR):</strong><br/>
-      Bank: ${appSettings.bank || "—"} | Account Holder: ${appSettings.accHolder || "—"}<br/>
-      Account & Branch: ${appSettings.accNum || "—"} | Reference: <strong>${invNum}</strong><br/><br/>
+      Bank: ${m.bank} | Account Holder: ${m.accHolder}<br/>
+      Account #: ${m.accNum} | Reference: <strong>${m.invNum}</strong><br/><br/>
       <strong>Terms:</strong> ${appSettings.terms}
     </div>
   `;
+}
 
-  $("invoiceModal").classList.remove("hidden");
+async function buildStyledInvoiceCanvas() {
+  const gig = currentInvoiceGig;
+  const m = getInvoiceMeta(gig);
+  const shadesObj = logos.find((l) => l.category === "shades");
+  const shadesImg = await loadImg(shadesObj?.dataUrl);
+
+  const c = document.createElement("canvas");
+  c.width = 1000;
+  c.height = 1280;
+  const ctx = c.getContext("2d");
+
+  // Background
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, c.width, c.height);
+
+  // Header band
+  ctx.fillStyle = "#0f172a";
+  ctx.fillRect(0, 0, c.width, 210);
+  if (shadesImg) {
+    const sw = 120;
+    const sh = (shadesImg.height / shadesImg.width) * sw;
+    ctx.drawImage(shadesImg, 50, 45, sw, Math.min(sh, 110));
+  }
+  const textX = shadesImg ? 195 : 50;
+  ctx.fillStyle = "#f59e0b";
+  ctx.font = "900 32px sans-serif";
+  ctx.fillText(m.docType, textX, 82);
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "bold 24px sans-serif";
+  ctx.fillText(appSettings.bizName, textX, 122);
+  ctx.fillStyle = "#cbd5e1";
+  ctx.font = "20px sans-serif";
+  ctx.fillText([m.address, appSettings.phone, appSettings.email].filter(Boolean).join(" • "), textX, 158);
+
+  // Ref Box
+  ctx.textAlign = "right";
+  ctx.fillStyle = "#f8fafc";
+  ctx.font = "bold 20px sans-serif";
+  ctx.fillText(`REF: ${m.invNum}`, 950, 75);
+  ctx.fillStyle = "#cbd5e1";
+  ctx.font = "18px sans-serif";
+  ctx.fillText(`Issued: ${todayISO()}`, 950, 108);
+  if (m.stamp) {
+    ctx.fillStyle = "#22c55e";
+    ctx.font = "900 22px sans-serif";
+    ctx.fillText(m.stamp, 950, 155);
+  }
+
+  // Bill To & Performance Details
+  ctx.textAlign = "left";
+  ctx.fillStyle = "#0f172a";
+  ctx.font = "bold 18px sans-serif";
+  ctx.fillText("BILL TO / EVENT HOST", 50, 275);
+  ctx.font = "21px sans-serif";
+  ctx.fillText(gig.client || gig.venue, 50, 310);
+  ctx.fillText(`${gig.venue} (${gig.area})`, 50, 342);
+  ctx.fillText(`Contact: ${gig.phone || "-"}`, 50, 374);
+
+  ctx.textAlign = "right";
+  ctx.font = "bold 18px sans-serif";
+  ctx.fillText("PERFORMANCE DETAILS", 950, 275);
+  ctx.font = "21px sans-serif";
+  ctx.fillText(`Act: ${gig.act}`, 950, 310);
+  ctx.fillText(`Date: ${gig.date}`, 950, 342);
+  ctx.fillText(`Time: ${gig.startTime || "TBD"} (${gig.duration || "Standard"})`, 950, 374);
+
+  // Table
+  ctx.textAlign = "left";
+  ctx.fillStyle = "#f1f5f9";
+  ctx.fillRect(50, 430, 900, 52);
+  ctx.strokeStyle = "#cbd5e1";
+  ctx.lineWidth = 2;
+  ctx.strokeRect(50, 430, 900, m.perkNote ? 185 : 125);
+  ctx.fillStyle = "#0f172a";
+  ctx.font = "bold 20px sans-serif";
+  ctx.fillText("Description", 70, 463);
+  ctx.fillText("Setup / Notes", 400, 463);
+  ctx.textAlign = "right";
+  ctx.fillText("Amount (ZAR)", 930, 463);
+
+  ctx.textAlign = "left";
+  ctx.font = "21px sans-serif";
+  ctx.fillText(`Live Performance — ${gig.act}`, 70, 522);
+  ctx.fillText(`${gig.soundType || "Full Rig"} • ${gig.area}`, 400, 522);
+  ctx.textAlign = "right";
+  ctx.font = "bold 22px sans-serif";
+  ctx.fillText(fmtZAR(m.fee), 930, 522);
+
+  if (m.perkNote) {
+    ctx.textAlign = "left";
+    ctx.font = "20px sans-serif";
+    ctx.fillText("Additional / Perks", 70, 582);
+    ctx.fillText(m.perkNote, 400, 582);
+    ctx.textAlign = "right";
+    ctx.fillText("Included", 930, 582);
+  }
+
+  // Totals
+  const totY = m.perkNote ? 690 : 635;
+  ctx.textAlign = "right";
+  ctx.fillStyle = "#334155";
+  ctx.font = "22px sans-serif";
+  ctx.fillText(`Total Performance Fee:  ${fmtZAR(m.fee)}`, 950, totY);
+  ctx.fillText(`Deposit (${m.depPaid ? "PAID" : "Required"}):  ${fmtZAR(m.dep)}`, 950, totY + 38);
+  ctx.fillStyle = "#0f172a";
+  ctx.font = "900 30px sans-serif";
+  ctx.fillText(`BALANCE DUE:  ${fmtZAR(m.bal)}`, 950, totY + 90);
+
+  // EFT Box
+  const eftY = totY + 145;
+  ctx.fillStyle = "#f8fafc";
+  ctx.fillRect(50, eftY, 900, 220);
+  ctx.strokeStyle = "#cbd5e1";
+  ctx.strokeRect(50, eftY, 900, 220);
+  ctx.textAlign = "left";
+  ctx.fillStyle = "#0f172a";
+  ctx.font = "bold 20px sans-serif";
+  ctx.fillText("EFT BANKING DETAILS (ZAR)", 76, eftY + 42);
+  ctx.font = "21px sans-serif";
+  ctx.fillText(`Bank: ${m.bank}  |  Account Holder: ${m.accHolder}`, 76, eftY + 80);
+  ctx.fillText(`Account #: ${m.accNum}  |  Reference: ${m.invNum}`, 76, eftY + 114);
+  ctx.fillStyle = "#475569";
+  ctx.font = "18px sans-serif";
+  wrapText(ctx, `Terms: ${appSettings.terms}`, 76, eftY + 160, 845, 25);
+
+  return c;
 }
 
 $("btnPrintInvoice").addEventListener("click", () => window.print());
 
-$("btnDownloadInvoicePng").addEventListener("click", () => {
-  const c = document.createElement("canvas");
-  c.width = 1000;
-  c.height = 1150;
-  const ctx = c.getContext("2d");
-  ctx.fillStyle = "#ffffff";
-  ctx.fillRect(0, 0, c.width, c.height);
-  ctx.fillStyle = "#0f172a";
-  ctx.fillRect(0, 0, c.width, 150);
-  ctx.fillStyle = "#f59e0b";
-  ctx.font = "bold 40px sans-serif";
-  ctx.fillText("BOOKING CONFIRMATION & INVOICE", 50, 75);
-  ctx.fillStyle = "#ffffff";
-  ctx.font = "24px sans-serif";
-  ctx.fillText(appSettings.bizName, 50, 120);
-
-  ctx.fillStyle = "#0f172a";
-  ctx.font = "24px sans-serif";
-  const lines = $("invoicePrintable").innerText.split("\n").map((s) => s.trim()).filter(Boolean);
-  let y = 210;
-  lines.forEach((line) => {
-    if (y < 1100) {
-      ctx.fillText(line.slice(0, 68), 50, y);
-      y += 38;
-    }
-  });
-
+$("btnDownloadInvoicePng").addEventListener("click", async () => {
+  if (!currentInvoiceGig) return;
+  const c = await buildStyledInvoiceCanvas();
   const link = document.createElement("a");
-  link.download = `Booking-Confirmation-${todayISO()}.png`;
+  link.download = `The-Shades-${currentInvoiceGig.date || todayISO()}.png`;
   link.href = c.toDataURL("image/png");
   link.click();
 });
 
-// BRAND LOGO MANAGER & SETTINGS
+$("btnShareInvoice").addEventListener("click", async () => {
+  if (!currentInvoiceGig) return;
+  const c = await buildStyledInvoiceCanvas();
+  c.toBlob(async (blob) => {
+    const file = new File([blob], `The-Shades-Invoice-${currentInvoiceGig.date}.png`, { type: "image/png" });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      await navigator.share({ files: [file], title: "Booking Confirmation & Invoice" });
+    } else {
+      alert("Direct sharing isn't supported on this browser — use Download Styled PNG instead.");
+    }
+  });
+});
+
+$("btnCopyInvoiceWa").addEventListener("click", () => {
+  if (!currentInvoiceGig) return;
+  const gig = currentInvoiceGig;
+  const m = getInvoiceMeta(gig);
+  const msg = [
+    `*${m.docType}*`,
+    `Ref: ${m.invNum}`,
+    `Act: ${gig.act}`,
+    `Date: ${gig.date} ${gig.startTime ? "@ " + gig.startTime : ""}`,
+    `Venue: ${gig.venue} (${gig.area})`,
+    `Total Fee: ${fmtZAR(m.fee)}`,
+    `Deposit (${m.depPaid ? "PAID" : "Required"}): ${fmtZAR(m.dep)}`,
+    `*Balance Due: ${fmtZAR(m.bal)}*`,
+    m.perkNote ? `Notes: ${m.perkNote}` : "",
+    ``,
+    `EFT Details: ${m.bank} | ${m.accHolder} | Acc: ${m.accNum}`,
+    `Ref: ${m.invNum}`
+  ].filter(Boolean).join("\n");
+  navigator.clipboard.writeText(msg).then(() => alert("WhatsApp invoice summary copied!"));
+});// BRAND LOGO MANAGER & SETTINGS
 $("logoUploadForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const file = $("logoFile").files[0];
