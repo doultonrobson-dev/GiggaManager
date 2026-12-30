@@ -59,13 +59,13 @@ let myProfile = {};
 let selectedMenuDate = "";
 let appSettings = {
   bizName: "The Shades Live Music & Production",
-  phone: "",
+  phone: "084 769 8630",
   email: "doultonrobson@gmail.com",
-  bank: "",
-  accHolder: "",
-  accNum: "",
+  bank: "Capitec Savings",
+  accHolder: "DG Robson",
+  accNum: "16295 12549",
   fuelRate: 3.2,
-  terms: "A 50% booking deposit confirms and locks your event date. Balance is payable on or before the performance date via EFT or Cash."
+  terms: ""
 };
 
 let unsubPrivate = null;
@@ -930,8 +930,13 @@ function getInvoiceMeta(gig) {
   const bank = appSettings.bank || "Capitec Savings";
   const accHolder = appSettings.accHolder || "DG Robson";
   const accNum = appSettings.accNum || "16295 12549";
-  const stamp = isCompleted ? "PAID IN FULL" : depPaid ? "DEPOSIT PAID" : "";
-  return { invNum, fee, dep, depPaid, isCompleted, bal, docType, perkNote, address, bank, accHolder, accNum, stamp };
+  const stamp = isCompleted ? "PAID IN FULL" : (dep > 0 && depPaid) ? "DEPOSIT PAID" : "";
+  const detailsText = [
+    gig.date || "",
+    gig.startTime ? `${gig.startTime}${gig.duration ? " (" + gig.duration + ")" : ""}` : gig.duration || "",
+    [gig.venue, gig.area].filter(Boolean).join(", ")
+  ].filter(Boolean).join(" • ");
+  return { invNum, fee, dep, depPaid, isCompleted, bal, docType, perkNote, address, bank, accHolder, accNum, stamp, detailsText };
 }
 
 function renderInvoicePreview() {
@@ -974,12 +979,12 @@ function renderInvoicePreview() {
 
     <table class="inv-table">
       <thead>
-        <tr><th>Description</th><th>Setup / Notes</th><th>Amount (ZAR)</th></tr>
+        <tr><th>Description</th><th>Details</th><th>Amount (ZAR)</th></tr>
       </thead>
       <tbody>
         <tr>
           <td>Live Musical Performance — <strong>${gig.act}</strong></td>
-          <td>${gig.soundType || "Full Performance"} • ${gig.venue}, ${gig.area}</td>
+          <td>${m.detailsText}</td>
           <td>${fmtZAR(m.fee)}</td>
         </tr>
         ${m.perkNote ? `<tr><td>Additional / Perks / Rider</td><td>${m.perkNote}</td><td>Included</td></tr>` : ""}
@@ -988,15 +993,15 @@ function renderInvoicePreview() {
 
     <div class="inv-totals">
       <p>Total Performance Fee: <strong>${fmtZAR(m.fee)}</strong></p>
-      <p>Booking Deposit (${m.depPaid ? "PAID" : "Required"}): <strong>${fmtZAR(m.dep)}</strong></p>
+      ${m.dep > 0 ? `<p>Booking Deposit (${m.depPaid ? "PAID" : "Required"}): <strong>${fmtZAR(m.dep)}</strong></p>` : ""}
       <p style="font-size:1.15rem;margin-top:4px;">Balance Due: <strong>${fmtZAR(m.bal)}</strong></p>
     </div>
 
     <div style="background:#f8fafc;border:1px solid #cbd5e1;padding:12px;border-radius:6px;font-size:0.85rem;">
       <strong>EFT BANKING DETAILS (ZAR):</strong><br/>
       Bank: ${m.bank} | Account Holder: ${m.accHolder}<br/>
-      Account #: ${m.accNum} | Reference: <strong>${m.invNum}</strong><br/><br/>
-      <strong>Terms:</strong> ${appSettings.terms}
+      Account #: ${m.accNum} | Reference: <strong>${m.invNum}</strong>
+      ${appSettings.terms ? `<br/><br/><strong>Terms:</strong> ${appSettings.terms}` : ""}
     </div>
   `;
 }
@@ -1009,14 +1014,12 @@ async function buildStyledInvoiceCanvas() {
 
   const c = document.createElement("canvas");
   c.width = 1000;
-  c.height = 1280;
+  c.height = 1260;
   const ctx = c.getContext("2d");
 
-  // Background
   ctx.fillStyle = "#ffffff";
   ctx.fillRect(0, 0, c.width, c.height);
 
-  // Header band
   ctx.fillStyle = "#0f172a";
   ctx.fillRect(0, 0, c.width, 210);
   if (shadesImg) {
@@ -1035,7 +1038,6 @@ async function buildStyledInvoiceCanvas() {
   ctx.font = "20px sans-serif";
   ctx.fillText([m.address, appSettings.phone, appSettings.email].filter(Boolean).join(" • "), textX, 158);
 
-  // Ref Box
   ctx.textAlign = "right";
   ctx.fillStyle = "#f8fafc";
   ctx.font = "bold 20px sans-serif";
@@ -1049,7 +1051,6 @@ async function buildStyledInvoiceCanvas() {
     ctx.fillText(m.stamp, 950, 155);
   }
 
-  // Bill To & Performance Details
   ctx.textAlign = "left";
   ctx.fillStyle = "#0f172a";
   ctx.font = "bold 18px sans-serif";
@@ -1067,7 +1068,6 @@ async function buildStyledInvoiceCanvas() {
   ctx.fillText(`Date: ${gig.date}`, 950, 342);
   ctx.fillText(`Time: ${gig.startTime || "TBD"} (${gig.duration || "Standard"})`, 950, 374);
 
-  // Table
   ctx.textAlign = "left";
   ctx.fillStyle = "#f1f5f9";
   ctx.fillRect(50, 430, 900, 52);
@@ -1077,14 +1077,15 @@ async function buildStyledInvoiceCanvas() {
   ctx.fillStyle = "#0f172a";
   ctx.font = "bold 20px sans-serif";
   ctx.fillText("Description", 70, 463);
-  ctx.fillText("Setup / Notes", 400, 463);
+  ctx.fillText("Details", 390, 463);
   ctx.textAlign = "right";
   ctx.fillText("Amount (ZAR)", 930, 463);
 
   ctx.textAlign = "left";
   ctx.font = "21px sans-serif";
   ctx.fillText(`Live Performance — ${gig.act}`, 70, 522);
-  ctx.fillText(`${gig.soundType || "Full Rig"} • ${gig.area}`, 400, 522);
+  ctx.font = "18px sans-serif";
+  ctx.fillText(m.detailsText.slice(0, 42), 390, 522);
   ctx.textAlign = "right";
   ctx.font = "bold 22px sans-serif";
   ctx.fillText(fmtZAR(m.fee), 930, 522);
@@ -1093,28 +1094,28 @@ async function buildStyledInvoiceCanvas() {
     ctx.textAlign = "left";
     ctx.font = "20px sans-serif";
     ctx.fillText("Additional / Perks", 70, 582);
-    ctx.fillText(m.perkNote, 400, 582);
+    ctx.fillText(m.perkNote, 390, 582);
     ctx.textAlign = "right";
     ctx.fillText("Included", 930, 582);
   }
 
-  // Totals
   const totY = m.perkNote ? 690 : 635;
   ctx.textAlign = "right";
   ctx.fillStyle = "#334155";
   ctx.font = "22px sans-serif";
   ctx.fillText(`Total Performance Fee:  ${fmtZAR(m.fee)}`, 950, totY);
-  ctx.fillText(`Deposit (${m.depPaid ? "PAID" : "Required"}):  ${fmtZAR(m.dep)}`, 950, totY + 38);
+  if (m.dep > 0) {
+    ctx.fillText(`Deposit (${m.depPaid ? "PAID" : "Required"}):  ${fmtZAR(m.dep)}`, 950, totY + 38);
+  }
   ctx.fillStyle = "#0f172a";
   ctx.font = "900 30px sans-serif";
-  ctx.fillText(`BALANCE DUE:  ${fmtZAR(m.bal)}`, 950, totY + 90);
+  ctx.fillText(`BALANCE DUE:  ${fmtZAR(m.bal)}`, 950, m.dep > 0 ? totY + 90 : totY + 52);
 
-  // EFT Box
-  const eftY = totY + 145;
+  const eftY = m.dep > 0 ? totY + 145 : totY + 108;
   ctx.fillStyle = "#f8fafc";
-  ctx.fillRect(50, eftY, 900, 220);
+  ctx.fillRect(50, eftY, 900, 210);
   ctx.strokeStyle = "#cbd5e1";
-  ctx.strokeRect(50, eftY, 900, 220);
+  ctx.strokeRect(50, eftY, 900, 210);
   ctx.textAlign = "left";
   ctx.fillStyle = "#0f172a";
   ctx.font = "bold 20px sans-serif";
@@ -1122,9 +1123,11 @@ async function buildStyledInvoiceCanvas() {
   ctx.font = "21px sans-serif";
   ctx.fillText(`Bank: ${m.bank}  |  Account Holder: ${m.accHolder}`, 76, eftY + 80);
   ctx.fillText(`Account #: ${m.accNum}  |  Reference: ${m.invNum}`, 76, eftY + 114);
-  ctx.fillStyle = "#475569";
-  ctx.font = "18px sans-serif";
-  wrapText(ctx, `Terms: ${appSettings.terms}`, 76, eftY + 160, 845, 25);
+  if (appSettings.terms) {
+    ctx.fillStyle = "#475569";
+    ctx.font = "18px sans-serif";
+    wrapText(ctx, `Terms: ${appSettings.terms}`, 76, eftY + 158, 845, 25);
+  }
 
   return c;
 }
@@ -1164,7 +1167,7 @@ $("btnCopyInvoiceWa").addEventListener("click", () => {
     `Date: ${gig.date} ${gig.startTime ? "@ " + gig.startTime : ""}`,
     `Venue: ${gig.venue} (${gig.area})`,
     `Total Fee: ${fmtZAR(m.fee)}`,
-    `Deposit (${m.depPaid ? "PAID" : "Required"}): ${fmtZAR(m.dep)}`,
+    m.dep > 0 ? `Deposit (${m.depPaid ? "PAID" : "Required"}): ${fmtZAR(m.dep)}` : "",
     `*Balance Due: ${fmtZAR(m.bal)}*`,
     m.perkNote ? `Notes: ${m.perkNote}` : "",
     ``,
@@ -1172,7 +1175,9 @@ $("btnCopyInvoiceWa").addEventListener("click", () => {
     `Ref: ${m.invNum}`
   ].filter(Boolean).join("\n");
   navigator.clipboard.writeText(msg).then(() => alert("WhatsApp invoice summary copied!"));
-});// BRAND LOGO MANAGER & SETTINGS
+});
+
+// BRAND LOGO MANAGER & SETTINGS
 $("logoUploadForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const file = $("logoFile").files[0];
@@ -1249,21 +1254,66 @@ $("settingsForm").addEventListener("submit", async (e) => {
   alert("Invoice & business settings saved!");
 });
 
-// 60-SECOND POSTER STUDIO ("THE SHADES PRESENTS...")
+// 60-SECOND POSTER STUDIO (MULTI-IMAGE, X/Y/SCALE AXES, FONTS & COLORS)
 let posterBgImg = null;
+let posterExtraImg = null;
 let currentPosterGig = null;
+
+const layerState = {
+  shades: { x: 0, y: 0, scale: 1, opacity: 1 },
+  solo: { x: 0, y: 0, scale: 1, opacity: 1 },
+  venue: { x: 0, y: 0, scale: 1, opacity: 1 },
+  extra: { x: 0, y: 0, scale: 1, opacity: 1 }
+};
+
+function syncLayerSliders() {
+  const key = $("posterLayerSelect").value;
+  const st = layerState[key];
+  $("layerX").value = st.x;
+  $("layerY").value = st.y;
+  $("layerScale").value = st.scale;
+  $("layerOpacity").value = st.opacity;
+}
+
+$("posterLayerSelect").addEventListener("change", syncLayerSliders);
+
+["layerX", "layerY", "layerScale", "layerOpacity"].forEach((id) => {
+  $(id).addEventListener("input", () => {
+    const key = $("posterLayerSelect").value;
+    layerState[key] = {
+      x: Number($("layerX").value),
+      y: Number($("layerY").value),
+      scale: Number($("layerScale").value),
+      opacity: Number($("layerOpacity").value)
+    };
+    renderPosterCanvas();
+  });
+});
+
+$("btnResetLayer").addEventListener("click", () => {
+  const key = $("posterLayerSelect").value;
+  layerState[key] = { x: 0, y: 0, scale: 1, opacity: 1 };
+  syncLayerSliders();
+  renderPosterCanvas();
+});
 
 function openPosterModal(gig) {
   currentPosterGig = gig;
   const isSolo = gig.act === "Doulton Gill" || gig.act === "Danny Shade";
 
-  // Match accent color automatically to act
-  if (gig.act === "Doulton Gill") $("posterAccent").value = "#38bdf8";
-  else if (gig.act === "Danny Shade") $("posterAccent").value = "#c084fc";
-  else $("posterAccent").value = "#f59e0b";
+  if (gig.act === "Doulton Gill") {
+    $("posterAccent").value = "#38bdf8";
+    $("posterSubColor").value = "#38bdf8";
+  } else if (gig.act === "Danny Shade") {
+    $("posterAccent").value = "#c084fc";
+    $("posterSubColor").value = "#c084fc";
+  } else {
+    $("posterAccent").value = "#f59e0b";
+    $("posterSubColor").value = "#f59e0b";
+  }
 
   const shadesLogos = logos.filter((l) => l.category === "shades");
-  $("posterShadesLogo").innerHTML = `<option value="">-- Text Badge (The Shades) --</option>` +
+  $("posterShadesLogo").innerHTML = `<option value="">-- Hide / Text Only --</option>` +
     shadesLogos.map((l) => `<option value="${l.id}">${l.name}</option>`).join("");
   if (shadesLogos[0]) $("posterShadesLogo").value = shadesLogos[0].id;
 
@@ -1289,8 +1339,16 @@ function openPosterModal(gig) {
   $("posterEntryBadge").value = "";
   $("posterPanX").value = 0;
   $("posterPanY").value = 0;
+  $("posterBgBlur").value = 0;
+  $("posterFrame").value = "solid";
+  $("showPresents").checked = isSolo;
+  $("showLiveTag").checked = !isSolo;
+
+  Object.keys(layerState).forEach((k) => { layerState[k] = { x: 0, y: 0, scale: 1, opacity: 1 }; });
+  syncLayerSliders();
 
   posterBgImg = null;
+  posterExtraImg = null;
   renderPosterCanvas();
   $("posterModal").classList.remove("hidden");
 }
@@ -1307,13 +1365,33 @@ $("posterBgUpload").addEventListener("change", (e) => {
   reader.readAsDataURL(file);
 });
 
+$("posterExtraUpload").addEventListener("change", (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (ev) => {
+    const img = new Image();
+    img.onload = () => {
+      posterExtraImg = img;
+      $("posterLayerSelect").value = "extra";
+      syncLayerSliders();
+      renderPosterCanvas();
+    };
+    img.src = ev.target.result;
+  };
+  reader.readAsDataURL(file);
+});
+
 [
-  "posterFormat", "posterTemplate", "posterAccent", "posterEntryBadge",
+  "posterFormat", "posterTemplate", "posterAccent", "posterFrame", "posterEntryBadge",
   "posterShadesLogo", "posterSoloLogo", "posterVenueLogo",
-  "posterZoom", "posterPanX", "posterPanY", "posterOverlay",
+  "posterZoom", "posterPanX", "posterPanY", "posterOverlay", "posterBgBlur",
+  "showPresents", "showLiveTag", "posterTextOutline", "posterFont",
+  "posterHeadlineColor", "posterSubColor",
   "posterHeadline", "posterVenueText", "posterDateText", "posterTagline"
 ].forEach((id) => {
   $(id).addEventListener("input", renderPosterCanvas);
+  $(id).addEventListener("change", renderPosterCanvas);
 });
 
 function loadImg(src) {
@@ -1344,12 +1422,39 @@ function wrapText(ctx, text, x, y, maxWidth, lineHeight) {
   return curY;
 }
 
+function drawLayerImg(ctx, img, baseCenterX, baseCenterY, baseW, stateKey) {
+  if (!img) return;
+  const st = layerState[stateKey];
+  const w = baseW * st.scale;
+  const h = (img.height / img.width) * w;
+  ctx.save();
+  ctx.globalAlpha = st.opacity;
+  ctx.drawImage(img, baseCenterX - w / 2 + st.x, baseCenterY - h / 2 + st.y, w, h);
+  ctx.restore();
+}
+
+function drawStyledText(ctx, text, x, y, maxW, lineH, useOutline) {
+  if (!text || !text.trim()) return y;
+  if (useOutline) {
+    ctx.strokeStyle = "#000000";
+    ctx.lineWidth = 6;
+    ctx.strokeText(text, x, y);
+  }
+  return wrapText(ctx, text, x, y, maxW, lineH);
+}
+
 async function renderPosterCanvas() {
   const canvas = $("posterCanvas");
   const fmt = $("posterFormat").value;
   const tpl = $("posterTemplate").value;
   const accent = $("posterAccent").value || "#f59e0b";
+  const frame = $("posterFrame").value;
+  const font = $("posterFont").value || "sans-serif";
+  const headlineColor = $("posterHeadlineColor").value || "#ffffff";
+  const subColor = $("posterSubColor").value || accent;
+  const useOutline = $("posterTextOutline").checked;
   const entryBadge = $("posterEntryBadge").value.trim().toUpperCase();
+  const bgBlur = Number($("posterBgBlur").value || 0);
 
   canvas.width = 1080;
   canvas.height = fmt === "square" ? 1080 : fmt === "story" ? 1920 : 1350;
@@ -1358,7 +1463,7 @@ async function renderPosterCanvas() {
   ctx.fillStyle = "#0f172a";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-  // Background image with Zoom + Pan X/Y
+  // Background image with Zoom + Pan X/Y + Blur
   if (posterBgImg) {
     const zoom = Number($("posterZoom").value || 1);
     const panX = Number($("posterPanX").value || 0);
@@ -1366,7 +1471,10 @@ async function renderPosterCanvas() {
     const scale = Math.max(canvas.width / posterBgImg.width, canvas.height / posterBgImg.height) * zoom;
     const w = posterBgImg.width * scale;
     const h = posterBgImg.height * scale;
+    ctx.save();
+    if (bgBlur > 0) ctx.filter = `blur(${bgBlur}px)`;
     ctx.drawImage(posterBgImg, (canvas.width - w) / 2 + panX, (canvas.height - h) / 2 + panY, w, h);
+    ctx.restore();
   }
 
   // Dark overlay
@@ -1378,12 +1486,24 @@ async function renderPosterCanvas() {
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-  // Outer frame
-  ctx.strokeStyle = accent;
-  ctx.lineWidth = 8;
-  ctx.strokeRect(36, 36, canvas.width - 72, canvas.height - 72);
+  // Extra layered image (maneuverable via X/Y/Size/Opacity)
+  if (posterExtraImg) {
+    drawLayerImg(ctx, posterExtraImg, canvas.width / 2, canvas.height / 2, 420, "extra");
+  }
 
-  // Optional bottom banner panel
+  // Outer Frame
+  if (frame === "solid") {
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 8;
+    ctx.strokeRect(36, 36, canvas.width - 72, canvas.height - 72);
+  } else if (frame === "double") {
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 6;
+    ctx.strokeRect(30, 30, canvas.width - 60, canvas.height - 60);
+    ctx.lineWidth = 2;
+    ctx.strokeRect(48, 48, canvas.width - 96, canvas.height - 96);
+  }
+
   if (tpl === "banner") {
     ctx.fillStyle = "rgba(9,13,22,0.88)";
     ctx.fillRect(40, canvas.height - 400, canvas.width - 80, 360);
@@ -1414,67 +1534,71 @@ async function renderPosterCanvas() {
   ctx.shadowBlur = 12;
 
   const topY = tpl === "split" ? 130 : 120;
-  if (isSolo) {
+  if ($("showPresents").checked) {
     ctx.fillStyle = accent;
-    ctx.font = "bold 28px sans-serif";
-    ctx.fillText("THE SHADES PRESENTS", canvas.width / 2, topY);
-    if (shadesImg) {
-      const sw = 180;
-      const sh = (shadesImg.height / shadesImg.width) * sw;
-      ctx.drawImage(shadesImg, (canvas.width - sw) / 2, topY + 18, sw, Math.min(sh, 100));
-    }
-    if (soloImg) {
-      const aw = 460;
-      const ah = (soloImg.height / soloImg.width) * aw;
-      ctx.drawImage(soloImg, (canvas.width - aw) / 2, topY + 145, aw, Math.min(ah, 240));
-    } else {
-      ctx.fillStyle = "#ffffff";
-      ctx.font = "900 84px sans-serif";
-      wrapText(ctx, $("posterHeadline").value, canvas.width / 2, topY + 255, 920, 88);
-    }
-  } else {
-    if (shadesImg) {
-      const sw = 480;
-      const sh = (shadesImg.height / shadesImg.width) * sw;
-      ctx.drawImage(shadesImg, (canvas.width - sw) / 2, topY, sw, Math.min(sh, 260));
-    } else {
-      ctx.fillStyle = accent;
-      ctx.font = "900 92px sans-serif";
-      wrapText(ctx, $("posterHeadline").value || "THE SHADES", canvas.width / 2, topY + 150, 920, 96);
-    }
-    ctx.fillStyle = "#ffffff";
-    ctx.font = "bold 34px sans-serif";
-    ctx.fillText("LIVE IN CONCERT", canvas.width / 2, topY + 310);
+    ctx.font = `bold 28px ${font}`;
+    drawStyledText(ctx, "THE SHADES PRESENTS", canvas.width / 2, topY, 920, 34, useOutline);
   }
 
-  // Entry price pill badge
+  // Logos with independent X/Y/Scale/Opacity
+  if (shadesImg) {
+    drawLayerImg(ctx, shadesImg, canvas.width / 2, isSolo ? topY + 85 : topY + 130, isSolo ? 190 : 440, "shades");
+  }
+  if (isSolo && soloImg) {
+    drawLayerImg(ctx, soloImg, canvas.width / 2, topY + 260, 440, "solo");
+  }
+  if (venueImg) {
+    drawLayerImg(ctx, venueImg, canvas.width / 2, canvas.height - 500, 210, "venue");
+  }
+
+  // Headline text (blank = hidden)
+  const headlineText = $("posterHeadline").value.trim();
+  if (headlineText && !(isSolo && soloImg)) {
+    ctx.fillStyle = headlineColor;
+    ctx.font = `900 84px ${font}`;
+    drawStyledText(ctx, headlineText, canvas.width / 2, topY + 290, 920, 90, useOutline);
+  }
+
+  if ($("showLiveTag").checked) {
+    ctx.fillStyle = "#ffffff";
+    ctx.font = `bold 34px ${font}`;
+    drawStyledText(ctx, "LIVE IN CONCERT", canvas.width / 2, topY + 370, 920, 40, useOutline);
+  }
+
+  // Optional entry price pill badge
   if (entryBadge) {
     ctx.shadowBlur = 0;
-    ctx.font = "900 28px sans-serif";
+    ctx.font = `900 28px ${font}`;
     const bw = Math.max(240, ctx.measureText(entryBadge).width + 56);
     ctx.fillStyle = accent;
-    ctx.fillRect((canvas.width - bw) / 2, canvas.height - 460, bw, 56);
+    ctx.fillRect((canvas.width - bw) / 2, canvas.height - 430, bw, 56);
     ctx.fillStyle = "#090d16";
-    ctx.fillText(entryBadge, canvas.width / 2, canvas.height - 422);
+    ctx.fillText(entryBadge, canvas.width / 2, canvas.height - 392);
     ctx.shadowBlur = 12;
-  } else if (venueImg) {
-    const vw = 210;
-    const vh = (venueImg.height / venueImg.width) * vw;
-    ctx.drawImage(venueImg, (canvas.width - vw) / 2, canvas.height - 520, vw, Math.min(vh, 130));
   }
 
-  // Auto-wrapped venue line
-  ctx.fillStyle = accent;
-  ctx.font = "900 46px sans-serif";
-  const lastVenueY = wrapText(ctx, $("posterVenueText").value.toUpperCase(), canvas.width / 2, canvas.height - 290, 920, 52);
+  // Venue, Date & Tagline (blank = hidden)
+  let lastY = canvas.height - 290;
+  const venueText = $("posterVenueText").value.trim();
+  if (venueText) {
+    ctx.fillStyle = subColor;
+    ctx.font = `900 46px ${font}`;
+    lastY = drawStyledText(ctx, venueText.toUpperCase(), canvas.width / 2, lastY, 920, 52, useOutline);
+  }
 
-  ctx.fillStyle = "#ffffff";
-  ctx.font = "bold 36px sans-serif";
-  ctx.fillText($("posterDateText").value, canvas.width / 2, lastVenueY + 62);
+  const dateText = $("posterDateText").value.trim();
+  if (dateText) {
+    ctx.fillStyle = "#ffffff";
+    ctx.font = `bold 36px ${font}`;
+    drawStyledText(ctx, dateText, canvas.width / 2, lastY + 62, 920, 42, useOutline);
+  }
 
-  ctx.fillStyle = "#cbd5e1";
-  ctx.font = "bold 26px sans-serif";
-  ctx.fillText($("posterTagline").value, canvas.width / 2, canvas.height - 88);
+  const tagText = $("posterTagline").value.trim();
+  if (tagText) {
+    ctx.fillStyle = "#cbd5e1";
+    ctx.font = `bold 26px ${font}`;
+    drawStyledText(ctx, tagText, canvas.width / 2, canvas.height - 88, 920, 32, useOutline);
+  }
   ctx.shadowBlur = 0;
 }
 
@@ -1499,11 +1623,11 @@ $("btnSharePoster").addEventListener("click", () => {
 $("btnCopyCaption").addEventListener("click", () => {
   const entry = $("posterEntryBadge").value.trim();
   const caption = [
-    `🎶 ${$("posterHeadline").value} LIVE!`,
-    `📍 ${$("posterVenueText").value}`,
-    `🗓 ${$("posterDateText").value}`,
+    $("posterHeadline").value.trim() ? `🎶 ${$("posterHeadline").value.trim()} LIVE!` : "",
+    $("posterVenueText").value.trim() ? `📍 ${$("posterVenueText").value.trim()}` : "",
+    $("posterDateText").value.trim() ? `🗓 ${$("posterDateText").value.trim()}` : "",
     entry ? `🎟 ${entry}` : "",
-    `📞 ${$("posterTagline").value}`
+    $("posterTagline").value.trim() ? `📞 ${$("posterTagline").value.trim()}` : ""
   ].filter(Boolean).join("\n");
   navigator.clipboard.writeText(caption).then(() => alert("Social caption copied!"));
 });
