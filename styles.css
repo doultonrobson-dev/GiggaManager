@@ -242,6 +242,18 @@ body {
 .pill-danny { background: var(--danny); }
 .pill-blocked { background: var(--blocked); color: #fff; }
 
+.upcoming-cta {
+  display: flex;
+  justify-content: center;
+  margin-top: 18px;
+}
+.upcoming-cta .btn {
+  width: 100%;
+  max-width: 340px;
+  padding: 12px 18px;
+  font-size: 0.95rem;
+}
+
 /* CARDS & LISTS */
 .section-title {
   color: var(--gold);
