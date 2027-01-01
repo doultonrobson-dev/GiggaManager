@@ -1497,15 +1497,14 @@ if (bgImg) {
 }
 ```
 
-  // Dark overlay
+// Dark overlay
   const ov = Number($("posterOverlay").value || 0.45);
   const grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
   grad.addColorStop(0, `rgba(9,13,22,${Math.min(0.95, ov + 0.15)})`);
   grad.addColorStop(0.5, `rgba(9,13,22,${ov * 0.65})`);
-  grad.addColorStop(1, `rgba(9,13,22,0.95)");
+  grad.addColorStop(1, "rgba(9,13,22,0.95)");
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
-
   // Extra image layer
   if (posterExtraImg) {
     drawLayerImg(ctx, posterExtraImg, canvas.width / 2, canvas.height / 2, 420, "extra");
