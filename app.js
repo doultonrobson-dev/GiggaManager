@@ -1483,17 +1483,19 @@ async function renderPosterCanvas() {
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
   // Background image controlled by layerState.bg
-  if (posterBgImg) {
-    const bgSt = layerState.bg;
-    const scale = Math.max(canvas.width / posterBgImg.width, canvas.height / posterBgImg.height) * bgSt.scale;
-    const w = posterBgImg.width * scale;
-    const h = posterBgImg.height * scale;
-    ctx.save();
-    ctx.globalAlpha = bgSt.opacity;
-    if (bgBlur > 0) ctx.filter = `blur(${bgBlur}px)`;
-    ctx.drawImage(posterBgImg, (canvas.width - w) / 2 + bgSt.x, (canvas.height - h) / 2 + bgSt.y, w, h);
-    ctx.restore();
-  }
+  const bgImg = bgRemovedOverrides.bg || posterBgImg;
+if (bgImg) {
+  const bgSt = layerState.bg;
+  const scale = Math.max(canvas.width / bgImg.width, canvas.height / bgImg.height) * bgSt.scale;
+  const w = bgImg.width * scale;
+  const h = bgImg.height * scale;
+  ctx.save();
+  ctx.globalAlpha = bgSt.opacity;
+  if (bgBlur > 0) ctx.filter = `blur(${bgBlur}px)`;
+  ctx.drawImage(bgImg, (canvas.width - w) / 2 + bgSt.x, (canvas.height - h) / 2 + bgSt.y, w, h);
+  ctx.restore();
+}
+```
 
   // Dark overlay
   const ov = Number($("posterOverlay").value || 0.45);
