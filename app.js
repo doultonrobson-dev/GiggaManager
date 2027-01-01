@@ -1502,7 +1502,7 @@ if (bgImg) {
   const grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
   grad.addColorStop(0, `rgba(9,13,22,${Math.min(0.95, ov + 0.15)})`);
   grad.addColorStop(0.5, `rgba(9,13,22,${ov * 0.65})`);
-  grad.addColorStop(1, "rgba(9,13,22,0.95)");
+  grad.addColorStop(1, `rgba(9,13,22,0.95)");
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
