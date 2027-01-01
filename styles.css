@@ -1,268 +1,1914 @@
-:root {
-  --bg: #0b1120;
-  --surface: #111827;
-  --surface-alt: #0f172a;
-  --border: #1e293b;
-  --text: #f8fafc;
-  --muted: #94a3b8;
-  --gold: #f59e0b;
-  --gold-hover: #d97706;
-  --doulton: #38bdf8;
-  --danny: #c084fc;
-  --shades: #f59e0b;
-  --blocked: #f87171;
-  --danger: #ef4444;
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {
+  getAuth,
+  GoogleAuthProvider,
+  signInWithPopup,
+  signInAnonymously,
+  signOut,
+  onAuthStateChanged
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {
+  getFirestore,
+  collection,
+  doc,
+  setDoc,
+  addDoc,
+  deleteDoc,
+  onSnapshot,
+  query,
+  orderBy,
+  serverTimestamp
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+// YOUR FIREBASE CONFIG
+const firebaseConfig = {
+  apiKey: "AIzaSyBBayv1WeOc78rS4tMMZqKUfnZBGoGBXas",
+  authDomain: "gigamanager-b4cf0.firebaseapp.com",
+  projectId: "gigamanager-b4cf0",
+  storageBucket: "gigamanager-b4cf0.firebasestorage.app",
+  messagingSenderId: "81274216723",
+  appId: "1:81274216723:web:3362c733aa2620dcb43ae6",
+  measurementId: "G-T8ST9ZYC6Z"
+};
+
+const BAND_EMAILS = {
+  "doultonrobson@gmail.com": { name: "Doulton Gill", short: "Doulton", soloAct: "Doulton Gill" },
+  "dannyrobson@gmail.com": { name: "Danny Shade", short: "Danny", soloAct: "Danny Shade" }
+};
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("./sw.js").catch(() => {});
 }
 
-* { box-sizing: border-box; margin: 0; padding: 0; }
-body {
-  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  background: var(--bg);
-  color: var(--text);
-  line-height: 1.45;
-  padding-bottom: 40px;
+// APP STATE
+let currentUser = null;
+let isBand = false;
+let bandIdentity = null;
+let isSigningIn = false;
+let viewDate = new Date();
+let publicEvents = [];
+let privateGigs = [];
+let inquiries = [];
+let venues = [];
+let logos = [];
+let myProfile = {};
+let selectedMenuDate = "";
+let appSettings = {
+  bizName: "The Shades Live Music & Production",
+  phone: "084 769 8630",
+  email: "doultonrobson@gmail.com",
+  bank: "Capitec Savings",
+  accHolder: "DG Robson",
+  accNum: "16295 12549",
+  fuelRate: 3.2,
+  terms: ""
+};
+
+let unsubPrivate = null;
+let unsubInquiries = null;
+let unsubVenues = null;
+let unsubLogos = null;
+let unsubComments = null;
+let unsubProfile = null;
+
+// DOM HELPERS
+const $ = (id) => document.getElementById(id);
+const fmtZAR = (n) => "R " + Number(n || 0).toLocaleString("en-ZA", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+const todayISO = () => new Date().toISOString().split("T")[0];
+
+// AUTH FLOW
+$("btnGoogleLogin").addEventListener("click", async () => {
+  if (isSigningIn) return;
+  isSigningIn = true;
+  const btn = $("btnGoogleLogin");
+  const originalText = btn.textContent;
+  btn.textContent = "Signing in...";
+  btn.disabled = true;
+
+  try {
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: "select_account" });
+    await signInWithPopup(auth, provider);
+  } catch (err) {
+    if (err.code !== "auth/popup-closed-by-user") {
+      alert("Sign-in failed: " + err.message);
+    }
+  } finally {
+    isSigningIn = false;
+    btn.textContent = originalText;
+    btn.disabled = false;
+  }
+});
+
+$("btnLogout").addEventListener("click", () => signOut(auth));
+
+// CLICKABLE PROFILE PILL
+$("userRoleBadge").addEventListener("click", () => {
+  if (!isBand) return;
+  openProfileModal();
+});
+
+function openProfileModal() {
+  $("profAvatar").src = currentUser?.photoURL || "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%230f172a'/%3E%3Ctext x='32' y='41' font-family='sans-serif' font-size='26' fill='%23f59e0b' text-anchor='middle'%3E%E2%99%AA%3C/text%3E%3C/svg%3E";
+  $("profDisplayName").textContent = myProfile.stageName || bandIdentity.name;
+  $("profEmail").textContent = currentUser?.email || "";
+  $("profStageName").value = myProfile.stageName || bandIdentity.name;
+  $("profPhone").value = myProfile.phone || "";
+  $("profArea").value = myProfile.area || "";
+  $("profFuelRate").value = myProfile.fuelRate ?? appSettings.fuelRate ?? 3.2;
+  $("profBio").value = myProfile.bio || "";
+  $("profileModal").classList.remove("hidden");
 }
 
-.hidden { display: none !important; }
-.muted { color: var(--muted); }
+$("profileForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const payload = {
+    stageName: $("profStageName").value.trim() || bandIdentity.name,
+    phone: $("profPhone").value.trim(),
+    area: $("profArea").value.trim(),
+    fuelRate: Number($("profFuelRate").value || 3.2),
+    bio: $("profBio").value.trim(),
+    email: currentUser.email,
+    updatedAt: new Date().toLocaleString("en-ZA")
+  };
+  await setDoc(doc(db, "profiles", currentUser.email), payload, { merge: true });
+  alert("Profile saved!");
+});
 
-/* TOP HEADER */
-.topbar {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 12px 16px;
-  background: #090d16;
-  border-bottom: 1px solid var(--border);
-  position: sticky;
-  top: 0;
-  z-index: 50;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-.brand { display: flex; align-items: center; gap: 10px; }
-.brand-badge {
-  background: var(--gold);
-  color: #090d16;
-  font-weight: 900;
-  font-size: 0.78rem;
-  padding: 4px 8px;
-  border-radius: 4px;
-  letter-spacing: 0.5px;
-}
-.brand h1 { font-size: 1.05rem; font-weight: 700; }
-.auth-area { display: flex; align-items: center; gap: 8px; }
+$("btnJumpBrandSettings").addEventListener("click", () => {
+  $("profileModal").classList.add("hidden");
+  switchTab("brandTab");
+});
 
-.role-pill {
-  font-size: 0.78rem;
-  font-weight: 700;
-  padding: 5px 10px;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-}
-.role-pill.guest { color: var(--muted); background: var(--surface); }
-.role-pill.band {
-  color: var(--gold);
-  background: rgba(245, 158, 11, 0.14);
-  border-color: rgba(245, 158, 11, 0.45);
-  cursor: pointer;
-  transition: transform 0.12s ease, background 0.15s ease;
-}
-.role-pill.band:hover {
-  background: rgba(245, 158, 11, 0.28);
-  transform: translateY(-1px);
-}
+onAuthStateChanged(auth, async (user) => {
+  if (!user && !isSigningIn) {
+    try { await signInAnonymously(auth); } catch (e) {}
+    return;
+  }
+  if (!user) return;
 
-/* BUTTONS */
-.btn {
-  border: none;
-  border-radius: 6px;
-  font-weight: 700;
-  cursor: pointer;
-  padding: 8px 14px;
-  font-size: 0.88rem;
-  transition: opacity 0.15s, background 0.15s;
-  text-decoration: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-.btn:hover { opacity: 0.92; }
-.btn:disabled { opacity: 0.55; cursor: not-allowed; }
-.btn-sm { padding: 6px 10px; font-size: 0.8rem; }
-.btn-gold { background: var(--gold); color: #090d16; }
-.btn-gold:hover { background: var(--gold-hover); }
-.btn-ghost { background: var(--surface); color: var(--text); border: 1px solid var(--border); }
-.btn-outline { background: transparent; color: var(--gold); border: 1px solid var(--gold); }
-.btn-danger { background: var(--danger); color: #fff; }
-.btn-close {
-  background: transparent;
-  border: none;
-  color: var(--muted);
-  font-size: 1.6rem;
-  cursor: pointer;
-  line-height: 1;
-}
-.btn-close:hover { color: var(--text); }
+  currentUser = user;
+  const email = (user.email || "").toLowerCase();
+  bandIdentity = BAND_EMAILS[email] || null;
+  isBand = Boolean(bandIdentity);
 
-/* NAVIGATION TABS */
-.nav-tabs {
-  display: flex;
-  gap: 6px;
-  padding: 8px 16px;
-  background: var(--surface);
-  border-bottom: 1px solid var(--border);
-  overflow-x: auto;
-}
-.nav-btn {
-  background: transparent;
-  color: var(--muted);
-  border: none;
-  padding: 8px 12px;
-  border-radius: 6px;
-  font-weight: 600;
-  font-size: 0.86rem;
-  cursor: pointer;
-  white-space: nowrap;
-}
-.nav-btn.active {
-  background: rgba(245, 158, 11, 0.16);
-  color: var(--gold);
-}
-.badge-dot {
-  background: var(--danger);
-  color: #fff;
-  font-size: 0.7rem;
-  padding: 1px 6px;
-  border-radius: 999px;
-  margin-left: 4px;
+  updateUIForRole();
+  listenPublicSchedule();
+
+  if (isBand) {
+    listenBandData();
+  } else {
+    cleanupBandListeners();
+  }
+});
+
+function updateUIForRole() {
+  const badge = $("userRoleBadge");
+  if (isBand) {
+    badge.textContent = myProfile.stageName || bandIdentity.name;
+    badge.className = "role-pill band";
+    badge.title = "Click to open Profile, Password Management & Gig Guide";
+    $("btnGoogleLogin").classList.add("hidden");
+    $("btnLogout").classList.remove("hidden");
+    $("bandNav").classList.remove("hidden");
+    $("guestBanner").classList.add("hidden");
+    $("btnNewGigCal").classList.remove("hidden");
+  } else {
+    badge.textContent = "Guest View";
+    badge.className = "role-pill guest";
+    badge.title = "";
+    $("btnGoogleLogin").classList.remove("hidden");
+    $("btnLogout").classList.add("hidden");
+    $("bandNav").classList.add("hidden");
+    $("guestBanner").classList.remove("hidden");
+    $("btnNewGigCal").classList.add("hidden");
+    switchTab("calendarTab");
+  }
 }
 
-/* BANNERS & CONTAINER */
-.guest-banner {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 14px;
-  padding: 16px;
-  background: linear-gradient(90deg, #111827, #1e293b);
-  border-bottom: 1px solid var(--border);
-  flex-wrap: wrap;
-}
-.guest-banner h2 { font-size: 1.05rem; margin-bottom: 2px; }
-.guest-banner p { font-size: 0.85rem; color: var(--muted); }
-
-.alert-bar {
-  background: rgba(245, 158, 11, 0.15);
-  color: var(--gold);
-  border-bottom: 1px solid rgba(245, 158, 11, 0.35);
-  padding: 8px 16px;
-  font-size: 0.84rem;
-  font-weight: 600;
+function cleanupBandListeners() {
+  [unsubPrivate, unsubInquiries, unsubVenues, unsubLogos, unsubProfile].forEach((u) => u && u());
+  privateGigs = [];
+  inquiries = [];
+  myProfile = {};
+  $("bandAlertBar").classList.add("hidden");
 }
 
-.container {
-  max-width: 1120px;
-  margin: 0 auto;
-  padding: 16px;
+// NAVIGATION TABS
+document.querySelectorAll(".nav-btn").forEach((btn) => {
+  btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+});
+
+function switchTab(tabId) {
+  document.querySelectorAll(".nav-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === tabId));
+  document.querySelectorAll(".tab-panel").forEach((p) => {
+    p.classList.toggle("active", p.id === tabId);
+    p.classList.toggle("hidden", p.id !== tabId);
+  });
 }
 
-/* CALENDAR */
-.cal-toolbar, .toolbar-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 12px;
-  flex-wrap: wrap;
-}
-.cal-nav, .cal-actions, .filter-group {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.cal-legend {
-  display: flex;
-  gap: 14px;
-  font-size: 0.8rem;
-  color: var(--muted);
-  margin-bottom: 10px;
-  flex-wrap: wrap;
-}
-.cal-legend span { display: inline-flex; align-items: center; gap: 5px; }
-.dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
-.dot-shades { background: var(--shades); }
-.dot-doulton { background: var(--doulton); }
-.dot-danny { background: var(--danny); }
-.dot-blocked { background: var(--blocked); }
+// MODAL CLOSE
+document.querySelectorAll("[data-close]").forEach((btn) => {
+  btn.addEventListener("click", () => $(btn.dataset.close).classList.add("hidden"));
+});
 
-.cal-weekdays {
-  display: grid;
-  grid-template-columns: repeat(7, 1fr);
-  text-align: center;
-  font-size: 0.78rem;
-  color: var(--muted);
-  font-weight: 700;
-  margin-bottom: 4px;
-}
-.cal-grid {
-  display: grid;
-  grid-template-columns: repeat(7, 1fr);
-  gap: 6px;
-}
-.cal-cell {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  min-height: 82px;
-  padding: 6px;
-  cursor: pointer;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.cal-cell:hover { border-color: #334155; }
-.cal-cell.empty { background: transparent; border-color: transparent; cursor: default; }
-.cal-cell.today { border: 2px solid var(--gold); }
-.cal-day-num { font-size: 0.78rem; font-weight: 700; color: var(--muted); }
-
-.cal-event-pill {
-  font-size: 0.7rem;
-  font-weight: 700;
-  padding: 2px 5px;
-  border-radius: 4px;
-  color: #090d16;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.pill-shades { background: var(--shades); }
-.pill-doulton { background: var(--doulton); }
-.pill-danny { background: var(--danny); }
-.pill-blocked { background: var(--blocked); color: #fff; }
-
-.upcoming-cta {
-  display: flex;
-  justify-content: center;
-  margin-top: 18px;
-}
-.upcoming-cta .btn {
-  width: 100%;
-  max-width: 340px;
-  padding: 12px 18px;
-  font-size: 0.95rem;
+// REALTIME LISTENERS
+function listenPublicSchedule() {
+  onSnapshot(collection(db, "public_schedule"), (snap) => {
+    publicEvents = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    renderCalendar();
+  });
 }
 
-/* CARDS & LISTS */
-.section-title {
-  color: var(--gold);
-  font-size: 1rem;
-  margin: 20px 0 10px;
+function listenBandData() {
+  unsubProfile = onSnapshot(doc(db, "profiles", currentUser.email), (snap) => {
+    if (snap.exists()) {
+      myProfile = snap.data();
+      if (isBand) $("userRoleBadge").textContent = myProfile.stageName || bandIdentity.name;
+    }
+  });
+
+  unsubPrivate = onSnapshot(query(collection(db, "gigs"), orderBy("date", "asc")), (snap) => {
+    privateGigs = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    renderCalendar();
+    renderPipeline();
+    updateAlerts();
+  });
+
+  unsubInquiries = onSnapshot(query(collection(db, "inquiries"), orderBy("createdAt", "desc")), (snap) => {
+    inquiries = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    renderInquiries();
+    updateAlerts();
+  });
+
+  unsubVenues = onSnapshot(collection(db, "venues"), orderBy("name", "asc"), (snap) => {
+    venues = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    renderVenues();
+  });
+
+  unsubLogos = onSnapshot(collection(db, "logos"), (snap) => {
+    logos = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    renderLogoGallery();
+  });
+
+  onSnapshot(doc(db, "settings", "general"), (snap) => {
+    if (snap.exists()) {
+      appSettings = { ...appSettings, ...snap.data() };
+      populateSettingsForm();
+    }
+  });
 }
-.card-list { display: flex; flex-direction: column; gap: 10px; }
-.card {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding
+
+function updateAlerts() {
+  if (!isBand) return;
+  const today = todayISO();
+  const dueFollowUps = privateGigs.filter(
+    (g) => g.followUpDate && g.followUpDate <= today && !["Booked", "Completed", "Cancelled"].includes(g.status)
+  );
+  const newInqs = inquiries.filter((i) => i.status !== "Handled");
+
+  const fBadge = $("followupBadge");
+  fBadge.textContent = dueFollowUps.length;
+  fBadge.classList.toggle("hidden", dueFollowUps.length === 0);
+
+  const iBadge = $("inquiryBadge");
+  iBadge.textContent = newInqs.length;
+  iBadge.classList.toggle("hidden", newInqs.length === 0);
+
+  const alertBar = $("bandAlertBar");
+  const msgs = [];
+  if (newInqs.length > 0) msgs.push(`${newInqs.length} new guest booking inquir${newInqs.length > 1 ? "ies" : "y"}`);
+  if (dueFollowUps.length > 0) msgs.push(`${dueFollowUps.length} client follow-up${dueFollowUps.length > 1 ? "s" : ""} due today/overdue`);
+
+  if (msgs.length > 0) {
+    alertBar.textContent = "Attention: " + msgs.join(" • ");
+    alertBar.classList.remove("hidden");
+  } else {
+    alertBar.classList.add("hidden");
+  }
+}
+
+// CALENDAR RENDERING
+$("prevMonth").addEventListener("click", () => { viewDate.setMonth(viewDate.getMonth() - 1); renderCalendar(); });
+$("nextMonth").addEventListener("click", () => { viewDate.setMonth(viewDate.getMonth() + 1); renderCalendar(); });
+$("actFilter").addEventListener("change", renderCalendar);
+
+function getActClass(act) {
+  if (act === "The Shades") return "pill-shades";
+  if (act === "Doulton Gill") return "pill-doulton";
+  if (act === "Danny Shade") return "pill-danny";
+  return "pill-blocked";
+}
+
+function renderCalendar() {
+  const year = viewDate.getFullYear();
+  const month = viewDate.getMonth();
+  $("currentMonthLabel").textContent = viewDate.toLocaleDateString("en-ZA", { month: "long", year: "numeric" });
+
+  const firstDay = new Date(year, month, 1).getDay();
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const filterAct = $("actFilter").value;
+  const source = isBand ? privateGigs.filter((g) => g.status !== "Cancelled") : publicEvents;
+  const today = todayISO();
+
+  const grid = $("calendarGrid");
+  grid.innerHTML = "";
+
+  for (let i = 0; i < firstDay; i++) {
+    const empty = document.createElement("div");
+    empty.className = "cal-cell empty";
+    grid.appendChild(empty);
+  }
+
+  for (let d = 1; d <= daysInMonth; d++) {
+    const iso = `${year}-${String(month + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+    const cell = document.createElement("div");
+    cell.className = "cal-cell" + (iso === today ? " today" : "");
+    cell.innerHTML = `<div class="cal-day-num">${d}</div>`;
+
+    const dayEvents = source.filter((ev) => ev.date === iso && (filterAct === "ALL" || ev.act === filterAct));
+    dayEvents.forEach((ev) => {
+      const pill = document.createElement("div");
+      pill.className = `cal-event-pill ${getActClass(ev.act)}`;
+      const label = isBand
+        ? `${ev.act === "The Shades" ? "Shades" : ev.act.split(" ")[0]}: ${ev.venue || ev.status}`
+        : `${ev.act}: ${ev.venue || ev.area || "Booked"}`;
+      pill.textContent = label;
+      pill.addEventListener("click", (e) => {
+        e.stopPropagation();
+        if (isBand) openGigModal(ev);
+        else openDateMenu(iso);
+      });
+      cell.appendChild(pill);
+    });
+
+    cell.addEventListener("click", () => openDateMenu(iso));
+    grid.appendChild(cell);
+  }
+}
+
+// DATE ACTION MENU
+function openDateMenu(iso) {
+  selectedMenuDate = iso;
+  const niceDate = new Date(iso + "T12:00:00").toLocaleDateString("en-ZA", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric"
+  });
+  $("dateMenuTitle").textContent = niceDate;
+  $("dateMenuEvents").classList.add("hidden");
+  $("dateMenuEvents").innerHTML = "";
+  $("btnDateAddGig").classList.toggle("hidden", !isBand);
+  $("dateMenuModal").classList.remove("hidden");
+}
+
+$("btnDateView").addEventListener("click", () => {
+  const source = isBand ? privateGigs.filter((g) => g.status !== "Cancelled") : publicEvents;
+  const dayEvents = source.filter((ev) => ev.date === selectedMenuDate);
+  const box = $("dateMenuEvents");
+  box.classList.remove("hidden");
+
+  if (dayEvents.length === 0) {
+    box.innerHTML = `<div class="card muted" style="font-size:0.84rem">No shows booked on this date yet — it looks open!</div>`;
+    return;
+  }
+
+  box.innerHTML = dayEvents.map((e) => `
+    <div class="card" style="background:#0f172a;padding:10px">
+      <div class="card-top">
+        <strong>${e.act}</strong>
+        <span class="tag">${e.status || "Booked"}</span>
+      </div>
+      <div class="card-meta">${e.venue ? e.venue + " • " : ""}${e.area || ""} ${e.startTime ? "• " + e.startTime : ""}</div>
+    </div>
+  `).join("");
+});
+
+$("btnDateInquire").addEventListener("click", () => {
+  $("dateMenuModal").classList.add("hidden");
+  openGuestInquiry(selectedMenuDate);
+});
+
+$("btnDateAddGig").addEventListener("click", () => {
+  $("dateMenuModal").classList.add("hidden");
+  openGigModal(null, selectedMenuDate);
+});
+
+// ALL UPCOMING SHOWS MODAL
+$("btnViewAllUpcoming").addEventListener("click", () => {
+  const today = todayISO();
+  const list = isBand
+    ? privateGigs.filter((g) => g.date >= today && g.status !== "Cancelled")
+    : publicEvents.filter((e) => e.date >= today).sort((a, b) => a.date.localeCompare(b.date));
+
+  const el = $("upcomingModalList");
+  if (list.length === 0) {
+    el.innerHTML = `<div class="card muted">No upcoming shows listed yet.</div>`;
+  } else if (isBand) {
+    el.innerHTML = list.map((g) => renderGigCardHTML(g)).join("");
+    bindGigCardEvents(el);
+  } else {
+    el.innerHTML = list.map((e) => `
+      <div class="card">
+        <div class="card-top">
+          <strong>${e.date} — ${e.act}</strong>
+          <span class="tag">${e.status || "Booked"}</span>
+        </div>
+        <div class="card-meta">${e.venue ? e.venue + " • " : ""}${e.area || ""} ${e.startTime ? "• " + e.startTime : ""}</div>
+      </div>
+    `).join("");
+  }
+
+  $("upcomingModal").classList.remove("hidden");
+});
+
+// PIPELINE & CRM RENDERING
+$("statusFilter").addEventListener("change", renderPipeline);
+$("searchGigs").addEventListener("input", renderPipeline);
+
+function renderPipeline() {
+  const filter = $("statusFilter").value;
+  const term = $("searchGigs").value.toLowerCase().trim();
+  const today = todayISO();
+
+  const filtered = privateGigs.filter((g) => {
+    if (filter === "ACTIVE" && ["Completed", "Cancelled"].includes(g.status)) return false;
+    else if (filter === "FOLLOWUP" && !(g.followUpDate && g.followUpDate <= today && !["Booked", "Completed", "Cancelled"].includes(g.status))) return false;
+    else if (!["ACTIVE", "FOLLOWUP"].includes(filter) && g.status !== filter) return false;
+
+    if (term) {
+      const hay = `${g.venue} ${g.area} ${g.client} ${g.act} ${g.notes}`.toLowerCase();
+      if (!hay.includes(term)) return false;
+    }
+    return true;
+  });
+
+  const el = $("pipelineList");
+  if (filtered.length === 0) {
+    el.innerHTML = `<div class="card muted">No leads or gigs match this filter.</div>`;
+    return;
+  }
+  el.innerHTML = filtered.map((g) => renderGigCardHTML(g)).join("");
+  bindGigCardEvents(el);
+}
+
+function renderGigCardHTML(g) {
+  const today = todayISO();
+  const isDue = g.followUpDate && g.followUpDate <= today && !["Booked", "Completed", "Cancelled"].includes(g.status);
+  const net = calcNetProfit(g);
+  const phoneClean = (g.phone || "").replace(/\D/g, "");
+  const waNum = phoneClean.startsWith("0") ? "27" + phoneClean.slice(1) : phoneClean;
+
+  return `
+    <div class="card">
+      <div class="card-top">
+        <div>
+          <strong>${g.date || "TBD"} • ${g.venue || "Unnamed"} (${g.area || "No Area"})</strong>
+          <div class="card-meta">
+            <span class="tag">${g.act}</span>
+            <span class="tag">${g.status}</span>
+            ${isDue ? `<span class="tag tag-due">Follow-Up Due: ${g.followUpDate}</span>` : ""}
+            ${g.client ? ` • Client: ${g.client}` : ""}
+          </div>
+        </div>
+        <div style="text-align:right">
+          <strong>${fmtZAR(g.fee)}</strong>
+          <div class="card-meta">Net: ${fmtZAR(net)}</div>
+        </div>
+      </div>
+      ${g.notes ? `<div class="card-meta">${g.notes.slice(0, 140)}${g.notes.length > 140 ? "..." : ""}</div>` : ""}
+      <div class="card-actions">
+        <button class="btn btn-gold btn-sm" data-edit-gig="${g.id}">Open / Edit</button>
+        ${waNum ? `<a class="btn btn-ghost btn-sm" href="https://wa.me/${waNum}" target="_blank">WhatsApp</a>` : ""}
+        ${g.phone ? `<a class="btn btn-ghost btn-sm" href="tel:${g.phone}">Call</a>` : ""}
+        ${g.status === "Booked" ? `<button class="btn btn-outline btn-sm" data-inv-gig="${g.id}">Invoice</button>` : ""}
+        ${g.status === "Booked" ? `<button class="btn btn-outline btn-sm" data-pos-gig="${g.id}">Poster</button>` : ""}
+      </div>
+    </div>
+  `;
+}
+
+function bindGigCardEvents(container) {
+  container.querySelectorAll("[data-edit-gig]").forEach((b) => {
+    b.addEventListener("click", () => {
+      const gig = privateGigs.find((x) => x.id === b.dataset.editGig);
+      if (gig) openGigModal(gig);
+    });
+  });
+  container.querySelectorAll("[data-inv-gig]").forEach((b) => {
+    b.addEventListener("click", () => {
+      const gig = privateGigs.find((x) => x.id === b.dataset.invGig);
+      if (gig) openInvoiceModal(gig);
+    });
+  });
+  container.querySelectorAll("[data-pos-gig]").forEach((b) => {
+    b.addEventListener("click", () => {
+      const gig = privateGigs.find((x) => x.id === b.dataset.posGig);
+      if (gig) openPosterModal(gig);
+    });
+  });
+}
+
+// GIG EDITOR & EQUAL ACCESS
+$("btnNewGigCal").addEventListener("click", () => openGigModal(null, todayISO()));
+$("btnNewGigPipe").addEventListener("click", () => openGigModal(null, todayISO()));
+
+function canEditGig() {
+  return isBand;
+}
+
+function openGigModal(gig = null, presetDate = "") {
+  $("gigForm").reset();
+  $("gigId").value = gig ? gig.id : "";
+  $("gigModalTitle").textContent = gig ? `${gig.venue || "Gig"} (${gig.act})` : "New Lead / Gig / Block";
+
+  const editable = canEditGig();
+  $("gigFieldset").disabled = !editable;
+  $("readOnlyNotice").classList.toggle("hidden", editable);
+  $("btnSaveGig").classList.toggle("hidden", !editable);
+  $("btnDeleteGig").classList.toggle("hidden", !gig || !editable);
+
+  if (gig && gig.lastEditedBy) {
+    $("auditTrailBanner").textContent = `Last updated by ${gig.lastEditedBy} on ${gig.lastEditedAt || ""}`;
+    $("auditTrailBanner").classList.remove("hidden");
+  } else {
+    $("auditTrailBanner").classList.add("hidden");
+  }
+
+  if (gig) {
+    $("gigAct").value = gig.act || "The Shades";
+    $("gigStatus").value = gig.status || "Lead";
+    $("gigDate").value = gig.date || "";
+    $("gigVenue").value = gig.venue || "";
+    $("gigArea").value = gig.area || "";
+    $("gigPublicPrivacy").value = gig.publicPrivacy || "show_venue";
+    $("gigClient").value = gig.client || "";
+    $("gigPhone").value = gig.phone || "";
+    $("gigFollowUp").value = gig.followUpDate || "";
+    $("gigLoadIn").value = gig.loadIn || "";
+    $("gigStartTime").value = gig.startTime || "";
+    $("gigDuration").value = gig.duration || "";
+    $("finFee").value = gig.fee || 0;
+    $("finDeposit").value = gig.deposit || 0;
+    $("finDepositPaid").value = gig.depositPaid || "No";
+    $("finPayMethod").value = gig.payMethod || "EFT";
+    $("finKm").value = gig.km || 0;
+    $("finFuel").value = gig.fuel || 0;
+    $("finSoundType").value = gig.soundType || "Own JBL Rig";
+    $("finSoundCost").value = gig.soundCost || 0;
+    $("finTolls").value = gig.tolls || 0;
+    $("finOtherCost").value = gig.otherCost || 0;
+    $("finSplitPct").value = gig.splitPct ?? 50;
+    $("gigNotes").value = gig.notes || "";
+
+    const isBooked = gig.status === "Booked";
+    $("btnOpenInvoice").classList.toggle("hidden", !isBooked);
+    $("btnOpenPoster").classList.toggle("hidden", !isBooked);
+    $("btnOpenInvoice").onclick = () => openInvoiceModal(gig);
+    $("btnOpenPoster").onclick = () => openPosterModal(gig);
+
+    $("commentsSection").classList.remove("hidden");
+    listenComments(gig.id);
+  } else {
+    $("gigAct").value = "The Shades";
+    $("gigDate").value = presetDate;
+    $("btnOpenInvoice").classList.add("hidden");
+    $("btnOpenPoster").classList.add("hidden");
+    $("commentsSection").classList.add("hidden");
+  }
+
+  recalcLiveFinancials();
+  $("gigModal").classList.remove("hidden");
+}
+
+// LIVE ZAR FINANCIAL & FUEL CALCULATIONS
+["finFee", "finDeposit", "finDepositPaid", "finKm", "finFuel", "finSoundCost", "finTolls", "finOtherCost", "finSplitPct", "gigAct"].forEach((id) => {
+  $(id).addEventListener("input", () => {
+    if (id === "finKm") {
+      const est = Math.round(Number($("finKm").value || 0) * Number(myProfile.fuelRate || appSettings.fuelRate || 3.2));
+      $("fuelHint").textContent = `(Est: R${est})`;
+      if (Number($("finFuel").value) === 0) $("finFuel").value = est;
+    }
+    recalcLiveFinancials();
+  });
+});
+
+function calcNetProfit(g) {
+  const fee = Number(g.fee || 0);
+  const costs = Number(g.fuel || 0) + Number(g.soundCost || 0) + Number(g.tolls || 0) + Number(g.otherCost || 0);
+  return fee - costs;
+}
+
+function recalcLiveFinancials() {
+  const fee = Number($("finFee").value || 0);
+  const dep = Number($("finDeposit").value || 0);
+  const depPaid = $("finDepositPaid").value === "Yes";
+  const net = fee - (Number($("finFuel").value || 0) + Number($("finSoundCost").value || 0) + Number($("finTolls").value || 0) + Number($("finOtherCost").value || 0));
+  const bal = depPaid ? Math.max(0, fee - dep) : fee;
+
+  $("calcNetProfit").textContent = `Net Profit: ${fmtZAR(net)}`;
+  $("calcBalanceDue").textContent = `Balance Due: ${fmtZAR(bal)}`;
+
+  if ($("gigAct").value === "The Shades") {
+    const pct = Number($("finSplitPct").value || 50) / 100;
+    $("calcDuoSplit").textContent = `Doulton: ${fmtZAR(net * pct)} | Danny: ${fmtZAR(net * (1 - pct))}`;
+  } else {
+    $("calcDuoSplit").textContent = "";
+  }
+}
+
+// SAVE GIG + SYNC TO PUBLIC SCHEDULE
+$("gigForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const id = $("gigId").value || doc(collection(db, "gigs")).id;
+  const existing = privateGigs.find((x) => x.id === id);
+
+  const dateVal = $("gigDate").value;
+  const actVal = $("gigAct").value;
+  const statusVal = $("gigStatus").value;
+  if (statusVal === "Booked" && dateVal) {
+    const conflict = privateGigs.find((g) => g.id !== id && g.date === dateVal && g.status === "Booked");
+    if (conflict && !confirm(`Conflict Alert: "${conflict.act}" already has a booked entry on ${dateVal} (${conflict.venue}). Save anyway?`)) {
+      return;
+    }
+  }
+
+  const payload = {
+    act: actVal,
+    status: statusVal,
+    date: dateVal,
+    venue: $("gigVenue").value.trim(),
+    area: $("gigArea").value.trim(),
+    publicPrivacy: $("gigPublicPrivacy").value,
+    client: $("gigClient").value.trim(),
+    phone: $("gigPhone").value.trim(),
+    followUpDate: $("gigFollowUp").value,
+    loadIn: $("gigLoadIn").value.trim(),
+    startTime: $("gigStartTime").value,
+    duration: $("gigDuration").value.trim(),
+    fee: Number($("finFee").value || 0),
+    deposit: Number($("finDeposit").value || 0),
+    depositPaid: $("finDepositPaid").value,
+    payMethod: $("finPayMethod").value,
+    km: Number($("finKm").value || 0),
+    fuel: Number($("finFuel").value || 0),
+    soundType: $("finSoundType").value,
+    soundCost: Number($("finSoundCost").value || 0),
+    tolls: Number($("finTolls").value || 0),
+    otherCost: Number($("finOtherCost").value || 0),
+    splitPct: Number($("finSplitPct").value || 50),
+    notes: $("gigNotes").value.trim(),
+    ownerEmail: existing?.ownerEmail || currentUser.email,
+    lastEditedBy: myProfile.stageName || bandIdentity.name,
+    lastEditedAt: new Date().toLocaleString("en-ZA")
+  };
+
+  await setDoc(doc(db, "gigs", id), payload, { merge: true });
+
+  const pubRef = doc(db, "public_schedule", id);
+  if (statusVal === "Booked" || actVal === "Unavailable") {
+    const priv = payload.publicPrivacy;
+    await setDoc(pubRef, {
+      date: dateVal,
+      act: actVal,
+      status: actVal === "Unavailable" ? "Unavailable" : "Booked",
+      venue: priv === "show_venue" ? payload.venue : "",
+      area: priv === "busy_only" ? "" : payload.area,
+      startTime: priv === "busy_only" ? "" : payload.startTime
+    });
+  } else {
+    await deleteDoc(pubRef).catch(() => {});
+  }
+
+  $("gigModal").classList.add("hidden");
+  if (statusVal === "Booked" && existing?.status !== "Booked") {
+    if (confirm("Gig confirmed as Booked! Open the Booking Confirmation & ZAR Invoice now?")) {
+      openInvoiceModal({ id, ...payload });
+    }
+  }
+});
+
+$("btnDeleteGig").addEventListener("click", async () => {
+  const id = $("gigId").value;
+  if (!id || !confirm("Delete this gig permanently?")) return;
+  await deleteDoc(doc(db, "gigs", id));
+  await deleteDoc(doc(db, "public_schedule", id)).catch(() => {});
+  $("gigModal").classList.add("hidden");
+});
+
+// CROSS-BROTHER COMMENTS
+function listenComments(gigId) {
+  if (unsubComments) unsubComments();
+  unsubComments = onSnapshot(query(collection(db, "gigs", gigId, "comments"), orderBy("createdAt", "asc")), (snap) => {
+    const list = $("commentsList");
+    list.innerHTML = snap.docs.map((d) => {
+      const c = d.data();
+      return `<div class="comment-item"><small>${c.authorName} • ${c.timeStr || ""}</small>${c.text}</div>`;
+    }).join("") || `<div class="muted" style="font-size:0.8rem">No comments yet.</div>`;
+  });
+}
+
+$("btnPostComment").addEventListener("click", async () => {
+  const gigId = $("gigId").value;
+  const text = $("newCommentText").value.trim();
+  if (!gigId || !text) return;
+  await addDoc(collection(db, "gigs", gigId, "comments"), {
+    text,
+    authorName: myProfile.stageName || bandIdentity.name,
+    authorEmail: currentUser.email,
+    timeStr: new Date().toLocaleString("en-ZA"),
+    createdAt: serverTimestamp()
+  });
+  $("newCommentText").value = "";
+});
+
+// GUEST DYNAMIC INQUIRY FORM
+$("btnOpenInquiry").addEventListener("click", () => openGuestInquiry(todayISO()));
+
+function openGuestInquiry(dateStr) {
+  $("guestInquiryForm").reset();
+  $("inqDate").value = dateStr || todayISO();
+  $("dynamicOccasionFields").classList.add("hidden");
+  $("dynamicOccasionFields").innerHTML = "";
+  $("inquiryModal").classList.remove("hidden");
+}
+
+$("inqOccasion").addEventListener("change", () => {
+  const occ = $("inqOccasion").value;
+  const box = $("dynamicOccasionFields");
+  if (!occ) {
+    box.classList.add("hidden");
+    box.innerHTML = "";
+    return;
+  }
+  box.classList.remove("hidden");
+
+  if (occ === "Bar / Restaurant") {
+    box.innerHTML = `
+      <label>Is this a once-off evening or potential regular slot?</label>
+      <select id="dynField1"><option>Once-off Night</option><option>Potential Monthly / Regular Slot</option></select>
+      <label>Estimated Venue Capacity & Vibe</label>
+      <input type="text" id="dynField2" placeholder="e.g. 80 seats, family restaurant / lively pub" />
+    `;
+  } else if (occ === "Birthday") {
+    box.innerHTML = `
+      <label>Name & Age of the Birthday Person *</label>
+      <input type="text" id="dynField1" placeholder="e.g. Sarah turning 40" required />
+      <label>Estimated Guest Count & Indoor/Outdoor Setup</label>
+      <input type="text" id="dynField2" placeholder="e.g. 50 guests, covered patio" />
+    `;
+  } else if (occ === "Wedding") {
+    box.innerHTML = `
+      <label>Which Parts of the Wedding Need Music? *</label>
+      <select id="dynField1"><option>Reception Party Only</option><option>Canapés / Pre-Drinks + Reception</option><option>Full Package (Ceremony, Canapés & Reception)</option></select>
+      <label>Couple's Names & Estimated Guest Count</label>
+      <input type="text" id="dynField2" placeholder="e.g. Johan & Megan — ~110 guests (need mic for speeches?)" />
+    `;
+  } else if (occ === "Corporate") {
+    box.innerHTML = `
+      <label>Company / Organization Name *</label>
+      <input type="text" id="dynField1" placeholder="Company name" required />
+      <label>Music Style Needed</label>
+      <select id="dynField2"><option>Background Acoustic / Dinner Vibe</option><option>Upbeat Year-End / Awards Party</option></select>
+    `;
+  } else if (occ === "Festival / Market Day") {
+    box.innerHTML = `
+      <label>Event / Festival Name *</label>
+      <input type="text" id="dynField1" placeholder="Event name" required />
+      <label>Expected Crowd Size & Stage Setup</label>
+      <input type="text" id="dynField2" placeholder="e.g. 300+ visitors, outdoor marquee" />
+    `;
+  } else {
+    box.innerHTML = `
+      <label>Brief Description of Function *</label>
+      <input type="text" id="dynField1" placeholder="e.g. Anniversary, engagement, fundraiser" required />
+      <label>Estimated Guest Count</label>
+      <input type="text" id="dynField2" placeholder="e.g. 40 guests" />
+    `;
+  }
+});
+
+$("guestInquiryForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const d1 = $("dynField1")?.value || "";
+  const d2 = $("dynField2")?.value || "";
+
+  await addDoc(collection(db, "inquiries"), {
+    date: $("inqDate").value,
+    act: $("inqAct").value,
+    clientName: $("inqName").value.trim(),
+    phone: $("inqPhone").value.trim(),
+    area: $("inqArea").value.trim(),
+    venue: $("inqVenue").value.trim(),
+    startTime: $("inqTime").value,
+    duration: $("inqDuration").value,
+    occasion: $("inqOccasion").value,
+    soundNeeded: $("inqSound").value,
+    occasionDetails: [d1, d2].filter(Boolean).join(" | "),
+    extra: $("inqExtra").value.trim(),
+    status: "New",
+    createdAt: serverTimestamp()
+  });
+
+  $("inquiryModal").classList.add("hidden");
+  alert("Thank you! Your booking inquiry has been sent to The Shades. We will contact you on WhatsApp/phone shortly.");
+});
+
+// RENDER & CONVERT INQUIRIES (BAND ONLY)
+function renderInquiries() {
+  const el = $("inquiriesList");
+  if (inquiries.length === 0) {
+    el.innerHTML = `<div class="card muted">No guest booking inquiries yet.</div>`;
+    return;
+  }
+  el.innerHTML = inquiries.map((inq) => `
+    <div class="card">
+      <div class="card-top">
+        <strong>${inq.date} • ${inq.act} — ${inq.occasion}</strong>
+        <span class="tag ${inq.status === "New" ? "tag-due" : ""}">${inq.status}</span>
+      </div>
+      <div class="card-meta">
+        Client: <strong>${inq.clientName}</strong> (${inq.phone}) • ${inq.venue}, ${inq.area}<br/>
+        Time: ${inq.startTime} (${inq.duration}) • Sound: ${inq.soundNeeded}<br/>
+        Details: ${inq.occasionDetails} ${inq.extra ? "• Notes: " + inq.extra : ""}
+      </div>
+      <div class="card-actions">
+        <button class="btn btn-gold btn-sm" data-conv-inq="${inq.id}">Convert to CRM Lead</button>
+        <button class="btn btn-danger btn-sm" data-del-inq="${inq.id}">Dismiss</button>
+      </div>
+    </div>
+  `).join("");
+
+  el.querySelectorAll("[data-conv-inq]").forEach((b) => {
+    b.addEventListener("click", async () => {
+      const inq = inquiries.find((x) => x.id === b.dataset.convInq);
+      if (!inq) return;
+      await setDoc(doc(db, "inquiries", inq.id), { status: "Handled" }, { merge: true });
+      openGigModal(null, inq.date);
+      $("gigAct").value = inq.act === "Unsure" ? "The Shades" : inq.act;
+      $("gigVenue").value = inq.venue;
+      $("gigArea").value = inq.area;
+      $("gigClient").value = inq.clientName;
+      $("gigPhone").value = inq.phone;
+      $("gigStartTime").value = inq.startTime;
+      $("gigDuration").value = inq.duration;
+      $("gigNotes").value = `Web Inquiry (${inq.occasion}): ${inq.occasionDetails}. Sound: ${inq.soundNeeded}. ${inq.extra}`;
+    });
+  });
+
+  el.querySelectorAll("[data-del-inq]").forEach((b) => {
+    b.addEventListener("click", async () => {
+      if (confirm("Delete this inquiry?")) await deleteDoc(doc(db, "inquiries", b.dataset.delInq));
+    });
+  });
+}
+
+// VENUES DIRECTORY
+$("btnNewVenue").addEventListener("click", () => { $("venueForm").reset(); $("venueModal").classList.remove("hidden"); });
+
+$("venueForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  await addDoc(collection(db, "venues"), {
+    name: $("venName").value.trim(),
+    area: $("venArea").value.trim(),
+    contact: $("venContact").value.trim(),
+    phone: $("venPhone").value.trim(),
+    typicalRate: Number($("venRate").value || 0),
+    notes: $("venNotes").value.trim()
+  });
+  $("venueModal").classList.add("hidden");
+});
+
+function renderVenues() {
+  $("savedVenuesDatalist").innerHTML = venues.map((v) => `<option value="${v.name}">${v.area}</option>`).join("");
+  const el = $("venuesList");
+  if (venues.length === 0) {
+    el.innerHTML = `<div class="card muted">No saved venues yet. Add recurring pubs, restaurants, or wedding venues here.</div>`;
+    return;
+  }
+  el.innerHTML = venues.map((v) => `
+    <div class="card">
+      <div class="card-top">
+        <strong>${v.name} — ${v.area}</strong>
+        <span>Typical: ${fmtZAR(v.typicalRate)}</span>
+      </div>
+      <div class="card-meta">${v.contact ? v.contact + " • " : ""}${v.phone || ""} ${v.notes ? "<br/>" + v.notes : ""}</div>
+    </div>
+  `).join("");
+}
+
+// MANUALLY EDITABLE QUOTE / CONFIRMATION / ZAR INVOICE
+let currentInvoiceGig = null;
+
+function openInvoiceModal(gig) {
+  currentInvoiceGig = gig;
+  $("invDocType").value = gig.status === "Quoted" ? "QUOTE" : gig.status === "Completed" ? "TAX / FINAL INVOICE" : "BOOKING CONFIRMATION & INVOICE";
+  $("invAddress").value = $("invAddress").value || "43 Uitzicht Dr, Modjadjiskloof";
+  renderInvoicePreview();
+  $("invoiceModal").classList.remove("hidden");
+}
+
+["invDocType", "invPerkNote", "invAddress"].forEach((id) => {
+  $(id).addEventListener("input", renderInvoicePreview);
+});
+
+function getInvoiceMeta(gig) {
+  const invNum = `SHD-${(gig.date || "2026").replace(/-/g, "").slice(2, 8)}-${gig.id.slice(0, 3).toUpperCase()}`;
+  const fee = Number(gig.fee || 0);
+  const dep = Number(gig.deposit || 0);
+  const depPaid = gig.depositPaid === "Yes";
+  const isCompleted = gig.status === "Completed";
+  const bal = isCompleted ? 0 : depPaid ? Math.max(0, fee - dep) : fee;
+  const docType = $("invDocType").value || "BOOKING CONFIRMATION & INVOICE";
+  const perkNote = $("invPerkNote").value.trim();
+  const address = $("invAddress").value.trim();
+  const bank = appSettings.bank || "Capitec Savings";
+  const accHolder = appSettings.accHolder || "DG Robson";
+  const accNum = appSettings.accNum || "16295 12549";
+  const stamp = isCompleted ? "PAID IN FULL" : (dep > 0 && depPaid) ? "DEPOSIT PAID" : "";
+  const setsText = gig.duration || "Standard Sets";
+  return { invNum, fee, dep, depPaid, isCompleted, bal, docType, perkNote, address, bank, accHolder, accNum, stamp, setsText };
+}
+
+function renderInvoicePreview() {
+  if (!currentInvoiceGig) return;
+  const gig = currentInvoiceGig;
+  const m = getInvoiceMeta(gig);
+  const shadesLogo = logos.find((l) => l.category === "shades");
+
+  $("invoicePrintable").innerHTML = `
+    <div class="inv-head">
+      <div>
+        ${shadesLogo ? `<img src="${shadesLogo.dataUrl}" style="max-height:60px;margin-bottom:6px;display:block;" />` : ""}
+        <h2 id="invEditDocType" class="inv-edit" contenteditable="true">${m.docType}</h2>
+        <p><strong id="invEditBizName" class="inv-edit" contenteditable="true">${appSettings.bizName}</strong></p>
+        <p id="invEditAddress" class="inv-edit" contenteditable="true">${m.address}</p>
+        <p id="invEditContactLine" class="inv-edit" contenteditable="true">${[appSettings.phone, appSettings.email].filter(Boolean).join(" | ")}</p>
+      </div>
+      <div style="text-align:right">
+        <p><strong>Ref #:</strong> <span id="invEditRef" class="inv-edit" contenteditable="true">${m.invNum}</span></p>
+        <p><strong>Issued:</strong> <span id="invEditIssued" class="inv-edit" contenteditable="true">${todayISO()}</span></p>
+        <p><strong>Status:</strong> <span id="invEditStatus" class="inv-edit" contenteditable="true">${gig.status.toUpperCase()}</span></p>
+        ${m.stamp ? `<span id="invEditStamp" class="inv-stamp inv-edit" contenteditable="true">${m.stamp}</span>` : ""}
+      </div>
+    </div>
+
+    <div style="display:flex;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px;">
+      <div>
+        <strong>BILL TO / EVENT HOST:</strong><br/>
+        <span id="invEditClient" class="inv-edit" contenteditable="true">${gig.client || gig.venue}</span><br/>
+        Venue: <span id="invEditVenue" class="inv-edit" contenteditable="true">${gig.venue} (${gig.area})</span><br/>
+        Contact: <span id="invEditClientPhone" class="inv-edit" contenteditable="true">${gig.phone || "-"}</span>
+      </div>
+      <div style="text-align:right">
+        <strong>PERFORMANCE DETAILS:</strong><br/>
+        Date: <span id="invEditDate" class="inv-edit" contenteditable="true">${gig.date}</span><br/>
+        Time: <span id="invEditTime" class="inv-edit" contenteditable="true">${gig.startTime || "TBD"}</span>
+      </div>
+    </div>
+
+    <table class="inv-table">
+      <thead>
+        <tr><th>Description</th><th>Details</th><th>Amount (ZAR)</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td id="invEditDesc" class="inv-edit" contenteditable="true">Live Musical Performance — ${gig.act}</td>
+          <td id="invEditSets" class="inv-edit" contenteditable="true">${m.setsText}</td>
+          <td id="invEditFeeCell" class="inv-edit" contenteditable="true">${fmtZAR(m.fee)}</td>
+        </tr>
+        ${m.perkNote ? `<tr><td id="invEditPerkLabel" class="inv-edit" contenteditable="true">Additional / Perks / Rider</td><td id="invEditPerkVal" class="inv-edit" contenteditable="true">${m.perkNote}</td><td class="inv-edit" contenteditable="true">Included</td></tr>` : ""}
+      </tbody>
+    </table>
+
+    <div class="inv-totals">
+      <p>Total Performance Fee: <strong id="invEditTotal" class="inv-edit" contenteditable="true">${fmtZAR(m.fee)}</strong></p>
+      ${m.dep > 0 ? `<p>Booking Deposit (${m.depPaid ? "PAID" : "Required"}): <strong id="invEditDeposit" class="inv-edit" contenteditable="true">${fmtZAR(m.dep)}</strong></p>` : ""}
+      <p style="font-size:1.15rem;margin-top:4px;">Balance Due: <strong id="invEditBalance" class="inv-edit" contenteditable="true">${fmtZAR(m.bal)}</strong></p>
+    </div>
+
+    <div style="background:#f8fafc;border:1px solid #cbd5e1;padding:12px;border-radius:6px;font-size:0.85rem;">
+      <strong>EFT BANKING DETAILS (ZAR):</strong><br/>
+      Bank: <span id="invEditBank" class="inv-edit" contenteditable="true">${m.bank}</span> | Account Holder: <span id="invEditAccHolder" class="inv-edit" contenteditable="true">${m.accHolder}</span><br/>
+      Account #: <span id="invEditAccNum" class="inv-edit" contenteditable="true">${m.accNum}</span> | Reference: <strong id="invEditRef2" class="inv-edit" contenteditable="true">${m.invNum}</strong>
+      ${appSettings.terms ? `<br/><br/><strong>Terms:</strong> <span id="invEditTerms" class="inv-edit" contenteditable="true">${appSettings.terms}</span>` : ""}
+    </div>
+  `;
+}
+
+function getEditedInvoiceData() {
+  const txt = (id, fallback = "") => $(id)?.innerText?.trim() ?? fallback;
+  return {
+    docType: txt("invEditDocType", "BOOKING CONFIRMATION & INVOICE"),
+    bizName: txt("invEditBizName", appSettings.bizName),
+    address: txt("invEditAddress"),
+    contactLine: txt("invEditContactLine"),
+    ref: txt("invEditRef"),
+    issued: txt("invEditIssued", todayISO()),
+    stamp: txt("invEditStamp"),
+    client: txt("invEditClient"),
+    venue: txt("invEditVenue"),
+    clientPhone: txt("invEditClientPhone"),
+    date: txt("invEditDate"),
+    time: txt("invEditTime"),
+    desc: txt("invEditDesc"),
+    sets: txt("invEditSets"),
+    feeCell: txt("invEditFeeCell"),
+    perkLabel: txt("invEditPerkLabel"),
+    perkVal: txt("invEditPerkVal"),
+    total: txt("invEditTotal"),
+    deposit: txt("invEditDeposit"),
+    balance: txt("invEditBalance"),
+    bank: txt("invEditBank"),
+    accHolder: txt("invEditAccHolder"),
+    accNum: txt("invEditAccNum"),
+    ref2: txt("invEditRef2"),
+    terms: txt("invEditTerms")
+  };
+}
+
+async function buildStyledInvoiceCanvas() {
+  const d = getEditedInvoiceData();
+  const shadesObj = logos.find((l) => l.category === "shades");
+  const shadesImg = await loadImg(shadesObj?.dataUrl);
+
+  const c = document.createElement("canvas");
+  c.width = 1000;
+  c.height = 1260;
+  const ctx = c.getContext("2d");
+
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, c.width, c.height);
+
+  ctx.fillStyle = "#0f172a";
+  ctx.fillRect(0, 0, c.width, 210);
+  if (shadesImg) {
+    const sw = 120;
+    const sh = (shadesImg.height / shadesImg.width) * sw;
+    ctx.drawImage(shadesImg, 50, 45, sw, Math.min(sh, 110));
+  }
+  const textX = shadesImg ? 195 : 50;
+  ctx.fillStyle = "#f59e0b";
+  ctx.font = "900 32px sans-serif";
+  ctx.fillText(d.docType, textX, 82);
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "bold 24px sans-serif";
+  ctx.fillText(d.bizName, textX, 122);
+  ctx.fillStyle = "#cbd5e1";
+  ctx.font = "20px sans-serif";
+  ctx.fillText([d.address, d.contactLine].filter(Boolean).join(" • "), textX, 158);
+
+  ctx.textAlign = "right";
+  ctx.fillStyle = "#f8fafc";
+  ctx.font = "bold 20px sans-serif";
+  ctx.fillText(`REF: ${d.ref}`, 950, 75);
+  ctx.fillStyle = "#cbd5e1";
+  ctx.font = "18px sans-serif";
+  ctx.fillText(`Issued: ${d.issued}`, 950, 108);
+  if (d.stamp) {
+    ctx.fillStyle = "#22c55e";
+    ctx.font = "900 22px sans-serif";
+    ctx.fillText(d.stamp, 950, 155);
+  }
+
+  ctx.textAlign = "left";
+  ctx.fillStyle = "#0f172a";
+  ctx.font = "bold 18px sans-serif";
+  ctx.fillText("BILL TO / EVENT HOST", 50, 275);
+  ctx.font = "21px sans-serif";
+  ctx.fillText(d.client, 50, 310);
+  ctx.fillText(d.venue, 50, 342);
+  ctx.fillText(`Contact: ${d.clientPhone}`, 50, 374);
+
+  ctx.textAlign = "right";
+  ctx.font = "bold 18px sans-serif";
+  ctx.fillText("PERFORMANCE DETAILS", 950, 275);
+  ctx.font = "21px sans-serif";
+  ctx.fillText(`Date: ${d.date}`, 950, 310);
+  ctx.fillText(`Time: ${d.time}`, 950, 342);
+
+  ctx.textAlign = "left";
+  ctx.fillStyle = "#f1f5f9";
+  ctx.fillRect(50, 430, 900, 52);
+  ctx.strokeStyle = "#cbd5e1";
+  ctx.lineWidth = 2;
+  ctx.strokeRect(50, 430, 900, d.perkVal ? 185 : 125);
+  ctx.fillStyle = "#0f172a";
+  ctx.font = "bold 20px sans-serif";
+  ctx.fillText("Description", 70, 463);
+  ctx.fillText("Details", 480, 463);
+  ctx.textAlign = "right";
+  ctx.fillText("Amount (ZAR)", 930, 463);
+
+  ctx.textAlign = "left";
+  ctx.font = "21px sans-serif";
+  ctx.fillText(d.desc, 70, 522);
+  ctx.fillText(d.sets, 480, 522);
+  ctx.textAlign = "right";
+  ctx.font = "bold 22px sans-serif";
+  ctx.fillText(d.feeCell, 930, 522);
+
+  if (d.perkVal) {
+    ctx.textAlign = "left";
+    ctx.font = "20px sans-serif";
+    ctx.fillText(d.perkLabel || "Additional / Perks", 70, 582);
+    ctx.fillText(d.perkVal, 480, 582);
+    ctx.textAlign = "right";
+    ctx.fillText("Included", 930, 582);
+  }
+
+  const totY = d.perkVal ? 690 : 635;
+  ctx.textAlign = "right";
+  ctx.fillStyle = "#334155";
+  ctx.font = "22px sans-serif";
+  ctx.fillText(`Total Performance Fee:  ${d.total}`, 950, totY);
+  if (d.deposit) {
+    ctx.fillText(`Deposit:  ${d.deposit}`, 950, totY + 38);
+  }
+  ctx.fillStyle = "#0f172a";
+  ctx.font = "900 30px sans-serif";
+  ctx.fillText(`BALANCE DUE:  ${d.balance}`, 950, d.deposit ? totY + 90 : totY + 52);
+
+  const eftY = d.deposit ? totY + 145 : totY + 108;
+  ctx.fillStyle = "#f8fafc";
+  ctx.fillRect(50, eftY, 900, 210);
+  ctx.strokeStyle = "#cbd5e1";
+  ctx.strokeRect(50, eftY, 900, 210);
+  ctx.textAlign = "left";
+  ctx.fillStyle = "#0f172a";
+  ctx.font = "bold 20px sans-serif";
+  ctx.fillText("EFT BANKING DETAILS (ZAR)", 76, eftY + 42);
+  ctx.font = "21px sans-serif";
+  ctx.fillText(`Bank: ${d.bank}  |  Account Holder: ${d.accHolder}`, 76, eftY + 80);
+  ctx.fillText(`Account #: ${d.accNum}  |  Reference: ${d.ref2 || d.ref}`, 76, eftY + 114);
+  if (d.terms) {
+    ctx.fillStyle = "#475569";
+    ctx.font = "18px sans-serif";
+    wrapText(ctx, `Terms: ${d.terms}`, 76, eftY + 158, 845, 25);
+  }
+
+  return c;
+}
+
+$("btnPrintInvoice").addEventListener("click", () => window.print());
+
+$("btnDownloadInvoicePng").addEventListener("click", async () => {
+  if (!currentInvoiceGig) return;
+  const c = await buildStyledInvoiceCanvas();
+  const link = document.createElement("a");
+  link.download = `The-Shades-${currentInvoiceGig.date || todayISO()}.png`;
+  link.href = c.toDataURL("image/png");
+  link.click();
+});
+
+$("btnShareInvoice").addEventListener("click", async () => {
+  if (!currentInvoiceGig) return;
+  const c = await buildStyledInvoiceCanvas();
+  c.toBlob(async (blob) => {
+    const file = new File([blob], `The-Shades-Invoice-${currentInvoiceGig.date}.png`, { type: "image/png" });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      await navigator.share({ files: [file], title: "Booking Confirmation & Invoice" });
+    } else {
+      alert("Direct sharing isn't supported on this browser — use Download Styled PNG instead.");
+    }
+  });
+});
+
+$("btnCopyInvoiceWa").addEventListener("click", () => {
+  if (!currentInvoiceGig) return;
+  const d = getEditedInvoiceData();
+  const msg = [
+    `*${d.docType}*`,
+    `Ref: ${d.ref}`,
+    `Date: ${d.date} ${d.time ? "@ " + d.time : ""}`,
+    `Details: ${d.sets}`,
+    `Venue: ${d.venue}`,
+    `Total Fee: ${d.total}`,
+    d.deposit ? `Deposit: ${d.deposit}` : "",
+    `*Balance Due: ${d.balance}*`,
+    d.perkVal ? `Notes: ${d.perkVal}` : "",
+    ``,
+    `EFT Details: ${d.bank} | ${d.accHolder} | Acc: ${d.accNum}`,
+    `Ref: ${d.ref2 || d.ref}`
+  ].filter(Boolean).join("\n");
+  navigator.clipboard.writeText(msg).then(() => alert("WhatsApp invoice summary copied!"));
+});
+
+// BRAND LOGO MANAGER & SETTINGS
+$("logoUploadForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const file = $("logoFile").files[0];
+  if (!file) return;
+  const compressedDataUrl = await compressImage(file, 360);
+  await addDoc(collection(db, "logos"), {
+    name: $("logoName").value.trim(),
+    category: $("logoCategory").value,
+    dataUrl: compressedDataUrl
+  });
+  $("logoUploadForm").reset();
+});
+
+function compressImage(file, maxW) {
+  return new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const img = new Image();
+      img.onload = () => {
+        const scale = Math.min(1, maxW / img.width);
+        const canvas = document.createElement("canvas");
+        canvas.width = img.width * scale;
+        canvas.height = img.height * scale;
+        canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL("image/png"));
+      };
+      img.src = ev.target.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+function renderLogoGallery() {
+  const el = $("logoGallery");
+  el.innerHTML = logos.map((l) => `
+    <div class="logo-item">
+      <img src="${l.dataUrl}" alt="${l.name}" />
+      <strong>${l.name}</strong><br/>
+      <span class="muted">${l.category}</span><br/>
+      <button class="btn btn-danger btn-sm" style="margin-top:4px;padding:2px 6px" data-del-logo="${l.id}">Remove</button>
+    </div>
+  `).join("");
+
+  el.querySelectorAll("[data-del-logo]").forEach((b) => {
+    b.addEventListener("click", async () => {
+      if (confirm("Remove this logo?")) await deleteDoc(doc(db, "logos", b.dataset.delLogo));
+    });
+  });
+}
+
+function populateSettingsForm() {
+  $("setBizName").value = appSettings.bizName || "";
+  $("setPhone").value = appSettings.phone || "";
+  $("setEmail").value = appSettings.email || "";
+  $("setBank").value = appSettings.bank || "";
+  $("setAccHolder").value = appSettings.accHolder || "";
+  $("setAccNum").value = appSettings.accNum || "";
+  $("setFuelRate").value = appSettings.fuelRate || 3.2;
+  $("setTerms").value = appSettings.terms || "";
+}
+
+$("settingsForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  await setDoc(doc(db, "settings", "general"), {
+    bizName: $("setBizName").value.trim(),
+    phone: $("setPhone").value.trim(),
+    email: $("setEmail").value.trim(),
+    bank: $("setBank").value.trim(),
+    accHolder: $("setAccHolder").value.trim(),
+    accNum: $("setAccNum").value.trim(),
+    fuelRate: Number($("setFuelRate").value || 3.2),
+    terms: $("setTerms").value.trim()
+  }, { merge: true });
+  alert("Invoice & business settings saved!");
+});
+
+// 60-SECOND POSTER STUDIO (UNIFIED AXES, DRAG & DROP, MAGNETIC SNAP, BG REMOVER, SHADES BRUSH FONT)
+let posterBgImg = null;
+let posterExtraImg = null;
+let currentPosterGig = null;
+const bgRemovedOverrides = {}; // { key: Image }
+let lastBoxes = {}; // hitboxes for clicking/dragging on canvas
+let activeGuideX = null;
+let activeGuideY = null;
+let isDraggingCanvas = false;
+let dragOffsetStartX = 0;
+let dragOffsetStartY = 0;
+let dragInitialLayerX = 0;
+let dragInitialLayerY = 0;
+
+const LAYER_KEYS = [
+  "bg", "extra", "shades", "solo", "venue",
+  "presents", "headline", "liveTag", "entry", "venueText", "dateText", "tagline"
+];
+
+const layerState = {};
+function resetAllLayers() {
+  LAYER_KEYS.forEach((k) => { layerState[k] = { x: 0, y: 0, scale: 1, opacity: 1 }; });
+}
+resetAllLayers();
+
+function snapValue(val, targets = [0], threshold = 16) {
+  if (!$("posterSnap").checked) return { v: val, snapped: null };
+  for (const t of targets) {
+    if (Math.abs(val - t) <= threshold) return { v: t, snapped: t };
+  }
+  return { v: val, snapped: null };
+}
+
+function syncLayerSliders() {
+  const key = $("posterLayerSelect").value;
+  const st = layerState[key];
+  $("layerX").value = st.x;
+  $("layerY").value = st.y;
+  $("layerScale").value = st.scale;
+  $("layerOpacity").value = st.opacity;
+  $("valLayerX").textContent = Math.round(st.x);
+  $("valLayerY").textContent = Math.round(st.y);
+}
+
+$("posterLayerSelect").addEventListener("change", () => {
+  syncLayerSliders();
+  const v = $("posterLayerSelect").value;
+  if (["bg", "extra", "shades", "solo", "venue"].includes(v)) $("bgRemoveTarget").value = v;
+});
+
+["layerX", "layerY", "layerScale", "layerOpacity"].forEach((id) => {
+  $(id).addEventListener("input", () => {
+    const key = $("posterLayerSelect").value;
+    let nx = Number($("layerX").value);
+    let ny = Number($("layerY").value);
+
+    const sx = snapValue(nx, [0, -250, 250], 12);
+    const sy = snapValue(ny, [0, -300, 300], 12);
+    nx = sx.v;
+    ny = sy.v;
+    activeGuideX = sx.snapped;
+    activeGuideY = sy.snapped;
+
+    layerState[key] = {
+      x: nx,
+      y: ny,
+      scale: Number($("layerScale").value),
+      opacity: Number($("layerOpacity").value)
+    };
+    $("layerX").value = nx;
+    $("layerY").value = ny;
+    $("valLayerX").textContent = Math.round(nx);
+    $("valLayerY").textContent = Math.round(ny);
+    renderPosterCanvas(true);
+  });
+  $(id).addEventListener("change", () => {
+    activeGuideX = null;
+    activeGuideY = null;
+    renderPosterCanvas(false);
+  });
+});
+
+$("btnCenterX").addEventListener("click", () => {
+  const key = $("posterLayerSelect").value;
+  layerState[key].x = 0;
+  syncLayerSliders();
+  renderPosterCanvas(false);
+});
+$("btnCenterY").addEventListener("click", () => {
+  const key = $("posterLayerSelect").value;
+  layerState[key].y = 0;
+  syncLayerSliders();
+  renderPosterCanvas(false);
+});
+
+$("btnResetLayer").addEventListener("click", () => {
+  const key = $("posterLayerSelect").value;
+  layerState[key] = { x: 0, y: 0, scale: 1, opacity: 1 };
+  syncLayerSliders();
+  renderPosterCanvas(false);
+});
+
+// DIRECT CANVAS CLICK / SELECT / DRAG WITH MAGNETIC SNAP
+function getCanvasCoords(ev) {
+  const canvas = $("posterCanvas");
+  const rect = canvas.getBoundingClientRect();
+  const pt = ev.touches ? ev.touches[0] : ev;
+  return {
+    cx: ((pt.clientX - rect.left) / rect.width) * canvas.width,
+    cy: ((pt.clientY - rect.top) / rect.height) * canvas.height
+  };
+}
+
+function hitTestLayer(cx, cy) {
+  const checkOrder = ["tagline", "dateText", "venueText", "entry", "liveTag", "headline", "presents", "venue", "solo", "shades", "extra"];
+  for (const key of checkOrder) {
+    const b = lastBoxes[key];
+    if (b && cx >= b.x1 && cx <= b.x2 && cy >= b.y1 && cy <= b.y2) return key;
+  }
+  return posterBgImg ? "bg" : $("posterLayerSelect").value;
+}
+
+function onPointerDown(ev) {
+  const { cx, cy } = getCanvasCoords(ev);
+  const hit = hitTestLayer(cx, cy);
+  $("posterLayerSelect").value = hit;
+  if (["bg", "extra", "shades", "solo", "venue"].includes(hit)) $("bgRemoveTarget").value = hit;
+  syncLayerSliders();
+
+  isDraggingCanvas = true;
+  dragOffsetStartX = cx;
+  dragOffsetStartY = cy;
+  dragInitialLayerX = layerState[hit].x;
+  dragInitialLayerY = layerState[hit].y;
+  renderPosterCanvas(true);
+}
+
+function onPointerMove(ev) {
+  if (!isDraggingCanvas) return;
+  if (ev.cancelable) ev.preventDefault();
+  const { cx, cy } = getCanvasCoords(ev);
+  const key = $("posterLayerSelect").value;
+  const rawX = dragInitialLayerX + (cx - dragOffsetStartX);
+  const rawY = dragInitialLayerY + (cy - dragOffsetStartY);
+
+  const sx = snapValue(rawX, [0, -250, 250], 18);
+  const sy = snapValue(rawY, [0, -300, 300], 18);
+  activeGuideX = sx.snapped;
+  activeGuideY = sy.snapped;
+
+  layerState[key].x = Math.max(-500, Math.min(500, sx.v));
+  layerState[key].y = Math.max(-700, Math.min(700, sy.v));
+  syncLayerSliders();
+  renderPosterCanvas(true);
+}
+
+function onPointerUp() {
+  if (!isDraggingCanvas) return;
+  isDraggingCanvas = false;
+  activeGuideX = null;
+  activeGuideY = null;
+  renderPosterCanvas(false);
+}
+
+$("posterCanvas").addEventListener("mousedown", onPointerDown);
+window.addEventListener("mousemove", onPointerMove);
+window.addEventListener("mouseup", onPointerUp);
+$("posterCanvas").addEventListener("touchstart", onPointerDown, { passive: true });
+window.addEventListener("touchmove", onPointerMove, { passive: false });
+window.addEventListener("touchend", onPointerUp);
+
+// CLIENT-SIDE BACKGROUND REMOVER (SAMPLES CORNERS & MAKES MATCHING PIXELS TRANSPARENT)
+$("bgRemoveTolerance").addEventListener("input", () => {
+  $("valBgTol").textContent = $("bgRemoveTolerance").value;
+});
+
+function removeSolidBackground(img, tolerance = 45) {
+  return new Promise((resolve) => {
+    const c = document.createElement("canvas");
+    c.width = img.naturalWidth || img.width;
+    c.height = img.naturalHeight || img.height;
+    const ctx = c.getContext("2d");
+    ctx.drawImage(img, 0, 0);
+    const imgData = ctx.getImageData(0, 0, c.width, c.height);
+    const d = imgData.data;
+
+    // Sample corner pixel colors
+    const w = c.width;
+    const h = c.height;
+    const corners = [
+      [0, 0],
+      [w - 1, 0],
+      [0, h - 1],
+      [w - 1, h - 1]
+    ].map(([px, py]) => {
+      const i = (py * w + px) * 4;
+      return [d[i], d[i + 1], d[i + 2]];
+    });
+
+    for (let i = 0; i < d.length; i += 4) {
+      const r = d[i], g = d[i + 1], b = d[i + 2];
+      for (const [cr, cg, cb] of corners) {
+        const dist = Math.hypot(r - cr, g - cg, b - cb);
+        if (dist <= tolerance) {
+          d[i + 3] = 0;
+          break;
+        }
+      }
+    }
+    ctx.putImageData(imgData, 0, 0);
+    const out = new Image();
+    out.onload = () => resolve(out);
+    out.src = c.toDataURL("image/png");
+  });
+}
+
+async function getPosterImageForKey(key) {
+  if (bgRemovedOverrides[key]) return bgRemovedOverrides[key];
+  if (key === "bg") return posterBgImg;
+  if (key === "extra") return posterExtraImg;
+  const selId = key === "shades" ? $("posterShadesLogo").value : key === "solo" ? $("posterSoloLogo").value : $("posterVenueLogo").value;
+  const obj = logos.find((l) => l.id === selId);
+  return obj ? loadImg(obj.dataUrl) : null;
+}
+
+$("btnRemoveBg").addEventListener("click", async () => {
+  const key = $("bgRemoveTarget").value;
+  const srcImg = await getPosterImageForKey(key);
+  if (!srcImg) {
+    alert("No image selected for that layer yet.");
+    return;
+  }
+  const tol = Number($("bgRemoveTolerance").value || 45);
+  bgRemovedOverrides[key] = await removeSolidBackground(srcImg, tol);
+  renderPosterCanvas(false);
+});
+
+$("btnRestoreBg").addEventListener("click", () => {
+  const key = $("bgRemoveTarget").value;
+  delete bgRemovedOverrides[key];
+  renderPosterCanvas(false);
+});
+
+function openPosterModal(gig) {
+  currentPosterGig = gig;
+  Object.keys(bgRemovedOverrides).forEach((k) => delete bgRemovedOverrides[k]);
+  const isSolo = gig.act === "Doulton Gill" || gig.act === "Danny Shade";
+
+  if (gig.act === "Doulton Gill") {
+    $("posterAccent").value = "#38bdf8";
+    $("posterSubColor").value = "#38bdf8";
+  } else if (gig.act === "Danny Shade") {
+    $("posterAccent").value = "#c084fc";
+    $("posterSubColor").value = "#c084fc";
+  } else {
+    $("posterAccent").value = "#f59e0b";
+    $("posterSubColor").value = "#f59e0b";
+  }
+
+  const shadesLogos = logos.filter((l) => l.category === "shades");
+  $("posterShadesLogo").innerHTML = `<option value="">-- Hide / Text Only --</option>` +
+    shadesLogos.map((l) => `<option value="${l.id}">${l.name}</option>`).join("");
+  if (shadesLogos[0]) $("posterShadesLogo").value = shadesLogos[0].id;
+
+  $("posterSoloLogoLabel").classList.toggle("hidden", !isSolo);
+  $("posterSoloLogo").classList.toggle("hidden", !isSolo);
+  if (isSolo) {
+    const soloCat = gig.act === "Doulton Gill" ? "doulton" : "danny";
+    const soloLogos = logos.filter((l) => l.category === soloCat);
+    $("posterSoloLogo").innerHTML = `<option value="">-- Text Headline (${gig.act}) --</option>` +
+      soloLogos.map((l) => `<option value="${l.id}">${l.name}</option>`).join("");
+    if (soloLogos[0]) $("posterSoloLogo").value = soloLogos[0].id;
+  }
+
+  const venueLogos = logos.filter((l) => l.category === "venue");
+  $("posterVenueLogo").innerHTML = `<option value="">-- No Venue Logo --</option>` +
+    venueLogos.map((l) => `<option value="${l.id}">${l.name}</option>`).join("");
+
+  $("posterHeadline").value = gig.act.toUpperCase();
+  $("posterVenueText").value = `${gig.venue} • ${gig.area}`;
+  const niceDate = gig.date ? new Date(gig.date + "T12:00:00").toLocaleDateString("en-ZA", { weekday: "short", day: "numeric", month: "short", year: "numeric" }) : "";
+  $("posterDateText").value = `${niceDate}${gig.startTime ? " • " + gig.startTime : ""}`;
+  $("posterTagline").value = `LIVE MUSIC • BOOKINGS: ${appSettings.phone || ""}`;
+  $("posterEntryBadge").value = "";
+  $("posterBgBlur").value = 0;
+  $("posterFrame").value = "solid";
+  $("showPresents").checked = isSolo;
+  $("showLiveTag").checked = !isSolo;
+
+  resetAllLayers();
+  $("posterLayerSelect").value = "bg";
+  syncLayerSliders();
+
+  posterBgImg = null;
+  posterExtraImg = null;
+  renderPosterCanvas(false);
+  $("posterModal").classList.remove("hidden");
+}
+
+$("posterBgUpload").addEventListener("change", (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  delete bgRemovedOverrides.bg;
+  const reader = new FileReader();
+  reader.onload = (ev) => {
+    const img = new Image();
+    img.onload = () => {
+      posterBgImg = img;
+      $("posterLayerSelect").value = "bg";
+      $("bgRemoveTarget").value = "bg";
+      syncLayerSliders();
+      renderPosterCanvas(false);
+    };
+    img.src = ev.target.result;
+  };
+  reader.readAsDataURL(file);
+});
+
+$("posterExtraUpload").addEventListener("change", (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  delete bgRemovedOverrides.extra;
+  const reader = new FileReader();
+  reader.onload = (ev) => {
+    const img = new Image();
+    img.onload = () => {
+      posterExtraImg = img;
+      $("posterLayerSelect").value = "extra";
+      $("bgRemoveTarget").value = "extra";
+      syncLayerSliders();
+      renderPosterCanvas(false);
+    };
+    img.src = ev.target.result;
+  };
+  reader.readAsDataURL(file);
+});
+
+["posterShadesLogo", "posterSoloLogo", "posterVenueLogo"].forEach((id) => {
+  $(id).addEventListener("change", () => {
+    if (id === "posterShadesLogo") delete bgRemovedOverrides.shades;
+    if (id === "posterSoloLogo") delete bgRemovedOverrides.solo;
+    if (id === "posterVenueLogo") delete bgRemovedOverrides.venue;
+    renderPosterCanvas(false);
+  });
+});
+
+[
+  "posterFormat", "posterTemplate", "posterAccent", "posterFrame", "posterEntryBadge",
+  "posterOverlay", "posterBgBlur",
+  "showPresents", "showLiveTag", "posterTextOutline", "posterFont",
+  "posterHeadlineColor", "posterSubColor",
+  "posterHeadline", "posterVenueText", "posterDateText", "posterTagline"
+].forEach((id) => {
+  $(id).addEventListener("input", () => renderPosterCanvas(false));
+  $(id).addEventListener("change", () => renderPosterCanvas(false));
+});
+
+function loadImg(src) {
+  return new Promise((resolve) => {
+    if (!src) return resolve(null);
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+}
+
+function wrapText(ctx, text, x, y, maxWidth, lineHeight) {
+  const words = (text || "").split(" ");
+  let line = "";
+  let curY = y;
+  for (let n = 0; n < words.length; n++) {
+    const testLine = line + words[n] + " ";
+    if (ctx.measureText(testLine).width > maxWidth && n > 0) {
+      ctx.fillText(line.trim(), x, curY);
+      line = words[n] + " ";
+      curY += lineHeight;
+    } else {
+      line = testLine;
+    }
+  }
+  ctx.fillText(line.trim(), x, curY);
+  return curY;
+}
+
+function drawLayerImg(ctx, img, baseCenterX, baseCenterY, baseW, stateKey) {
+  if (!img) return;
+  const st = layerState[stateKey];
+  const w = baseW * st.scale;
+  const h = (img.height / img.width) * w;
+  const dx = baseCenterX - w / 2 + st.x;
+  const dy = baseCenterY - h / 2 + st.y;
+  ctx.save();
+  ctx.globalAlpha = st.opacity;
+  ctx.drawImage(img, dx, dy, w, h);
+  ctx.restore();
+  lastBoxes[stateKey] = { x1: dx, y1: dy, x2: dx + w, y2: dy + h };
+}
+
+function drawLayerText(ctx, text, x, y, baseSize, fontFamily, weight, color, maxW, useOutline, stateKey) {
+  if (!text || !text.trim()) return y;
+  const st = layerState[stateKey];
+  const fontSize = Math.max(10, Math.round(baseSize * st.scale));
+  const lineH = Math.round(fontSize * 1.12);
+  ctx.save();
+  ctx.globalAlpha = st.opacity;
+  ctx.fillStyle = color;
+  ctx.font = `${weight} ${fontSize}px ${fontFamily}`;
+  const tx = x + st.x;
+  const ty = y + st.y;
+  if (useOutline) {
+    ctx.strokeStyle = "#000000";
+    ctx.lineWidth = Math.max(4, Math.round(fontSize * 0.1));
+    ctx.lineJoin = "round";
+    ctx.strokeText(text, tx, ty);
+  }
+  const endY = wrapText(ctx, text, tx, ty, maxW, lineH);
+  const tw = Math.min(maxW, ctx.measureText(text).width);
+  ctx.restore();
+  lastBoxes[stateKey] = { x1: tx - tw / 2 - 12, y1: ty - fontSize, x2: tx + tw / 2 + 12, y2: endY + 10 };
+  return endY;
+}
+
+async function renderPosterCanvas(showGuides = false) {
+  const canvas = $("posterCanvas");
+  const fmt = $("posterFormat").value;
+  const tpl = $("posterTemplate").value;
+  const accent = $("posterAccent").value || "#f59e0b";
+  const frame = $("posterFrame").value;
+  const font = $("posterFont").value || "sans-serif";
+  const headlineColor = $("posterHeadlineColor").value || "#ffffff";
+  const subColor = $("posterSubColor").value || accent;
+  const useOutline = $("posterTextOutline").checked;
+  const entryBadge = $("posterEntryBadge").value.trim().toUpperCase();
+  const bgBlur = Number($("posterBgBlur").value || 0);
+  lastBoxes = {};
+
+  canvas.width = 1080;
+  canvas.height = fmt === "square" ? 1080 : fmt === "story" ? 1920 : 1350;
+  const ctx = canvas.getContext("2d");
+
+  ctx.fillStyle = "#0f172a";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // Background image
+  const bgImg = bgRemovedOverrides.bg || posterBgImg;
+  if (bgImg) {
+    const bgSt = layerState.bg;
+    const scale = Math.max(canvas.width / bgImg.width, canvas.height / bgImg.height) * bgSt.scale;
+    const w = bgImg.width * scale;
+    const h = bgImg.height * scale;
+    ctx.save();
+    ctx.globalAlpha = bgSt.opacity;
+    if (bgBlur > 0) ctx.filter = `blur(${bgBlur}px)`;
+    ctx.drawImage(bgImg, (canvas.width - w) / 2 + bgSt.x, (canvas.height - h) / 2 + bgSt.y, w, h);
+    ctx.restore();
+  }
+
+  // Dark overlay
+  const ov = Number($("posterOverlay").value || 0.45);
+  const grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+  grad.addColorStop(0, `rgba(9,13,22,${Math.min(0.95, ov + 0.15)})`);
+  grad.addColorStop(0.5, `rgba(9,13,22,${ov * 0.65})`);
+  grad.addColorStop(1, "rgba(9,13,22,0.95)");
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // Extra image layer
+  const extraImg = bgRemovedOverrides.extra || posterExtraImg;
+  if (extraImg) {
+    drawLayerImg(ctx, extraImg, canvas.width / 2, canvas.height / 2, 420, "extra");
+  }
+
+  // Outer Frame
+  if (frame === "solid") {
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 8;
+    ctx.strokeRect(36, 36, canvas.width - 72, canvas.height - 72);
+  } else if (frame === "double") {
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 6;
+    ctx.strokeRect(30, 30, canvas.width - 60, canvas.height - 60);
+    ctx.lineWidth = 2;
+    ctx.strokeRect(48, 48, canvas.width - 96, canvas.height - 96);
+  }
+
+  if (tpl === "banner") {
+    ctx.fillStyle = "rgba(9,13,22,0.88)";
+    ctx.fillRect(40, canvas.height - 400, canvas.width - 80, 360);
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(40, canvas.height - 400);
+    ctx.lineTo(canvas.width - 40, canvas.height - 400);
+    ctx.stroke();
+  } else if (tpl === "split") {
+    ctx.fillStyle = "rgba(15,23,42,0.92)";
+    ctx.fillRect(40, canvas.height - 460, canvas.width - 80, 420);
+  }
+
+  const isSolo = currentPosterGig && (currentPosterGig.act === "Doulton Gill" || currentPosterGig.act === "Danny Shade");
+  const shadesImg = await getPosterImageForKey("shades");
+  const soloImg = isSolo ? await getPosterImageForKey("solo") : null;
+  const venueImg = await getPosterImageForKey("venue");
+
+  ctx.textAlign = "center";
+  ctx.shadowColor = "rgba(0,0,0,0.85)";
+  ctx.shadowBlur = 12;
+
+  const topY = tpl === "split" ? 130 : 120;
+  if ($("showPresents").checked) {
+    drawLayerText(ctx, "THE SHADES PRESENTS", canvas.width / 2, topY, 28, font, "bold", accent, 920, useOutline, "presents");
+  }
+
+  if (shadesImg) {
+    drawLayerImg(ctx, shadesImg, canvas.width / 2, isSolo ? topY + 85 : topY + 130, isSolo ? 190 : 440, "shades");
+  }
+  if (isSolo && soloImg) {
+    drawLayerImg(ctx, soloImg, canvas.width / 2, topY + 260, 440, "solo");
+  }
+  if (venueImg) {
+    drawLayerImg(ctx, venueImg, canvas.width / 2, canvas.height - 500, 210, "venue");
+  }
+
+  const headlineText = $("posterHeadline").value.trim();
+  if (headlineText && !(isSolo && soloImg)) {
+    drawLayerText(ctx, headlineText, canvas.width / 2, topY + 290, 84, font, "900", headlineColor, 920, useOutline, "headline");
+  }
+
+  if ($("showLiveTag").checked) {
+    drawLayerText(ctx, "LIVE IN CONCERT", canvas.width / 2, topY + 370, 34, font, "bold", "#ffffff", 920, useOutline, "liveTag");
+  }
+
+  if (entryBadge) {
+    const st = layerState.entry;
+    const fSize = Math.max(12, Math.round(28 * st.scale));
+    ctx.save();
+    ctx.globalAlpha = st.opacity;
+    ctx.shadowBlur = 0;
+    ctx.font = `900 ${fSize}px ${font}`;
+    const bw = Math.max(200 * st.scale, ctx.measureText(entryBadge).width + 56 * st.scale);
+    const bh = 56 * st.scale;
+    const bx = (canvas.width - bw) / 2 + st.x;
+    const by = canvas.height - 430 + st.y;
+    ctx.fillStyle = accent;
+    ctx.fillRect(bx, by, bw, bh);
+    ctx.fillStyle = "#090d16";
+    ctx.fillText(entryBadge, canvas.width / 2 + st.x, by + bh * 0.68);
+    ctx.restore();
+    lastBoxes.entry = { x1: bx, y1: by, x2: bx + bw, y2: by + bh };
+  }
+
+  const venueText = $("posterVenueText").value.trim();
+  if (venueText) {
+    drawLayerText(ctx, venueText.toUpperCase(), canvas.width / 2, canvas.height - 290, 46, font, "900", subColor, 920, useOutline, "venueText");
+  }
+
+  const dateText = $("posterDateText").value.trim();
+  if (dateText) {
+    drawLayerText(ctx, dateText, canvas.width / 2, canvas.height - 210, 36, font, "bold", "#ffffff", 920, useOutline, "dateText");
+  }
+
+  const tagText = $("posterTagline").value.trim();
+  if (tagText) {
+    drawLayerText(ctx, tagText, canvas.width / 2, canvas.height - 88, 26, font, "bold", "#cbd5e1", 920, useOutline, "tagline");
+  }
+  ctx.shadowBlur = 0;
+
+  // Draw Magnetic Alignment Guides & Selection Box while dragging/sliding
+  if (showGuides) {
+    const sel = $("posterLayerSelect").value;
+    const b = lastBoxes[sel];
+    if (b) {
+      ctx.save();
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 3;
+      ctx.setLineDash([8, 6]);
+      ctx.strokeRect(b.x1, b.y1, b.x2 - b.x1, b.y2 - b.y1);
+      ctx.restore();
+    }
+    if (activeGuideX !== null) {
+      const gx = canvas.width / 2 + activeGuideX;
+      ctx.save();
+      ctx.strokeStyle = "#f59e0b";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(gx, 0);
+      ctx.lineTo(gx, canvas.height);
+      ctx.stroke();
+      ctx.restore();
+    }
+    if (activeGuideY !== null) {
+      const gy = canvas.height / 2 + activeGuideY;
+      ctx.save();
+      ctx.strokeStyle = "#f59e0b";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(0, gy);
+      ctx.lineTo(canvas.width, gy);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+}
+
+$("btnDownloadPoster").addEventListener("click", async () => {
+  await renderPosterCanvas(false);
+  const link = document.createElement("a");
+  link.download = `${($("posterHeadline").value || "The-Shades").replace(/\s+/g, "-")}-Poster.png`;
+  link.href = $("posterCanvas").toDataURL("image/png");
+  link.click();
+});
+
+$("btnSharePoster").addEventListener("click", async () => {
+  await renderPosterCanvas(false);
+  $("posterCanvas").toBlob(async (blob) => {
+    const file = new File([blob], "The-Shades-Poster.png", { type: "image/png" });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      await navigator.share({ files: [file], title: $("posterHeadline").value });
+    } else {
+      alert("Direct sharing isn't supported on this browser — use Download PNG instead.");
+    }
+  });
+});
+
+$("btnCopyCaption").addEventListener("click", () => {
+  const entry = $("posterEntryBadge").value.trim();
+  const caption = [
+    $("posterHeadline").value.trim() ? `🎶 ${$("posterHeadline").value.trim()} LIVE!` : "",
+    $("posterVenueText").value.trim() ? `📍 ${$("posterVenueText").value.trim()}` : "",
+    $("posterDateText").value.trim() ? `🗓 ${$("posterDateText").value.trim()}` : "",
+    entry ? `🎟 ${entry}` : "",
+    $("posterTagline").value.trim() ? `📞 ${$("posterTagline").value.trim()}` : ""
+  ].filter(Boolean).join("\n");
+  navigator.clipboard.writeText(caption).then(() => alert("Social caption copied!"));
+});
