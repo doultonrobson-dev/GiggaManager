@@ -565,10 +565,10 @@ function openGigModal(gig = null, presetDate = "") {
     $("finOtherCost").value = gig.otherCost || 0;
     $("finSplitPct").value = gig.splitPct ?? 50;
     $("gigNotes").value = gig.notes || "";
-
+      
     const isBooked = gig.status === "Booked";
     $("btnOpenInvoice").classList.toggle("hidden", !isBooked);
-    $("btnOpenPoster").classList.toggle("hidden", !isBooked);
+    $("btnOpenPoster").classList.toggle("hidden", !isBooked);      
     $("btnOpenInvoice").onclick = () => openInvoiceModal(gig);
     $("btnOpenPoster").onclick = () => openPosterModal(gig);
 
@@ -1395,7 +1395,7 @@ $("posterExtraUpload").addEventListener("change", (e) => {
   $(id).addEventListener("change", renderPosterCanvas);
 });
 
-function loadImg(src) {
+function loadImg(src) {   return new Promise((resolve) => {     if (!src) return resolve(null);     const img = new Image();     img.crossOrigin = "anonymous";     img.onload = () => resolve(img);     img.onerror = () => resolve(null);     img.src = src;   }); } {
   return new Promise((resolve) => {
     if (!src) return resolve(null);
     const img = new Image();
