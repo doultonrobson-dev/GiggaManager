@@ -1422,7 +1422,6 @@ function wrapText(ctx, text, x, y, maxWidth, lineHeight) {
   ctx.fillText(line.trim(), x, curY);
   return curY;
 }
-
 function drawLayerImg(ctx, img, baseCenterX, baseCenterY, baseW, stateKey) {
   if (!img) return;
   const st = layerState[stateKey];
@@ -1434,7 +1433,7 @@ function drawLayerImg(ctx, img, baseCenterX, baseCenterY, baseW, stateKey) {
   ctx.restore();
 }
 
-function drawLayerText(ctx, text, x, y, baseSize, fontFamily, weight, color, maxW, useOutline, stateKey) {   if (!text || !text.trim()) return y;   const st = layerState[stateKey];   const fontSize = Math.max(10, Math.round(baseSize * st.scale));   const lineH = Math.round(fontSize * 1.12);   ctx.save();   ctx.globalAlpha = st.opacity;   ctx.fillStyle = color;   ctx.font = `${weight} ${fontSize}px ${fontFamily}`;   const tx = x + st.x;   const ty = y + st.y;   if (useOutline) {     ctx.strokeStyle = "#000000";     ctx.lineWidth = Math.max(4, Math.round(fontSize * 0.1));     ctx.lineJoin = "round";     ctx.strokeText(text, tx, ty);   }   const endY = wrapText(ctx, text, tx, ty, maxW, lineH);   const tw = Math.min(maxW, Math.max(80, ctx.measureText(text).width));   lastBoxes[stateKey] = {     x1: tx - tw / 2 - 20,     y1: ty - fontSize - 8,     x2: tx + tw / 2 + 20,     y2: endY + 18   };   ctx.restore();   return endY; }(ctx, text, x, y, baseSize, fontFamily, weight, color, maxW, useOutline, stateKey) {
+function drawLayerText(ctx, text, x, y, baseSize, fontFamily, weight, color, maxW, useOutline, stateKey) {
   if (!text || !text.trim()) return y;
   const st = layerState[stateKey];
   const fontSize = Math.max(10, Math.round(baseSize * st.scale));
@@ -1443,16 +1442,26 @@ function drawLayerText(ctx, text, x, y, baseSize, fontFamily, weight, color, max
   ctx.globalAlpha = st.opacity;
   ctx.fillStyle = color;
   ctx.font = `${weight} ${fontSize}px ${fontFamily}`;
+  const tx = x + st.x;
+  const ty = y + st.y;
   if (useOutline) {
     ctx.strokeStyle = "#000000";
-    ctx.lineWidth = Math.max(3, Math.round(fontSize * 0.08));
-    ctx.strokeText(text, x + st.x, y + st.y);
+    ctx.lineWidth = Math.max(4, Math.round(fontSize * 0.1));
+    ctx.lineJoin = "round";
+    ctx.strokeText(text, tx, ty);
   }
-  const endY = wrapText(ctx, text, x + st.x, y + st.y, maxW, lineH);
+  const endY = wrapText(ctx, text, tx, ty, maxW, lineH);
+  const tw = Math.min(maxW, Math.max(80, ctx.measureText(text).width));
+  lastBoxes[stateKey] = {
+    x1: tx - tw / 2 - 20,
+    y1: ty - fontSize - 8,
+    x2: tx + tw / 2 + 20,
+    y2: endY + 18
+  };
   ctx.restore();
   return endY;
-}
-
+} 
+ 
 async function renderPosterCanvas() {
   const canvas = $("posterCanvas");
   const fmt = $("posterFormat").value;
