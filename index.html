@@ -534,21 +534,6 @@
             </div>
           </div>
 
-          <div class="grid-3">
-            <div>
-              <label>BG Zoom</label>
-              <input type="range" id="posterZoom" min="1" max="2.5" step="0.05" value="1" />
-            </div>
-            <div>
-              <label>BG Pan X</label>
-              <input type="range" id="posterPanX" min="-300" max="300" step="10" value="0" />
-            </div>
-            <div>
-              <label>BG Pan Y</label>
-              <input type="range" id="posterPanY" min="-300" max="300" step="10" value="0" />
-            </div>
-          </div>
-
           <div class="grid-2">
             <div>
               <label>Dark Overlay</label>
@@ -568,17 +553,25 @@
           <label>Venue Logo</label>
           <select id="posterVenueLogo"></select>
 
-          <!-- LAYER POSITIONING (X / Y / SIZE / OPACITY) -->
+          <!-- ONE UNIFIED SET OF AXES FOR EVERY IMAGE & TEXT -->
           <div class="layer-box">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px">
-              <label style="margin:0;color:var(--gold)">Move Logo / Image Layer</label>
+              <label style="margin:0;color:var(--gold)">Move / Resize Any Element</label>
               <button type="button" id="btnResetLayer" class="btn btn-ghost btn-sm" style="padding:2px 8px;font-size:0.72rem">Reset</button>
             </div>
             <select id="posterLayerSelect" style="margin-bottom:8px">
+              <option value="bg">Background Photo</option>
+              <option value="extra">Extra Image / Cutout</option>
               <option value="shades">The Shades Logo</option>
               <option value="solo">Solo Act Logo</option>
               <option value="venue">Venue Logo</option>
-              <option value="extra">Extra Image</option>
+              <option value="presents">"THE SHADES PRESENTS" Text</option>
+              <option value="headline">Headline Text</option>
+              <option value="liveTag">"LIVE IN CONCERT" Text</option>
+              <option value="entry">Entry Badge</option>
+              <option value="venueText">Venue Line Text</option>
+              <option value="dateText">Date &amp; Time Text</option>
+              <option value="tagline">Bottom Tagline Text</option>
             </select>
             <div class="grid-2">
               <div>
