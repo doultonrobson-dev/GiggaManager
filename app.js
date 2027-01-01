@@ -1634,3 +1634,103 @@ $("btnCopyCaption").addEventListener("click", () => {
   ].filter(Boolean).join("\n");
   navigator.clipboard.writeText(caption).then(() => alert("Social caption copied!"));
 });
+// === REMOVE BACKGROUND TOOL & MOUSE WHEEL RESIZE ===
+const bgRemovedOverrides = {};
+
+function removeSolidBackground(img, tolerance = 45) {
+  return new Promise((resolve, reject) => {
+    try {
+      const c = document.createElement("canvas");
+      c.width = img.naturalWidth || img.width;
+      c.height = img.naturalHeight || img.height;
+      const ctx = c.getContext("2d");
+      ctx.drawImage(img, 0, 0);
+
+      const imgData = ctx.getImageData(0, 0, c.width, c.height);
+      const d = imgData.data;
+      const w = c.width;
+      const h = c.height;
+
+      const corners = [
+        [0, 0], [w - 1, 0], [0, h - 1], [w - 1, h - 1]
+      ]
+        .map(([px, py]) => {
+          const i = (py * w + px) * 4;
+          return [d[i], d[i + 1], d[i + 2], d[i + 3]];
+        })
+        .filter((px) => px[3] > 20);
+
+      const bgTargets = corners.length > 0 ? corners : [[255, 255, 255, 255]];
+
+      for (let i = 0; i < d.length; i += 4) {
+        if (d[i + 3] === 0) continue;
+        const r = d[i], g = d[i + 1], b = d[i + 2];
+        for (const [cr, cg, cb] of bgTargets) {
+          if (Math.hypot(r - cr, g - cg, b - cb) <= tolerance) {
+            d[i + 3] = 0;
+            break;
+          }
+        }
+      }
+
+      ctx.putImageData(imgData, 0, 0);
+      const out = new Image();
+      out.onload = () => resolve(out);
+      out.onerror = () => reject(new Error("Could not rebuild image."));
+      out.src = c.toDataURL("image/png");
+    } catch (err) {
+      reject(err);
+    }
+  });
+}
+
+async function getPosterImageForKey(key) {
+  if (bgRemovedOverrides[key]) return bgRemovedOverrides[key];
+  if (key === "bg") return posterBgImg;
+  if (key === "extra") return posterExtraImg;
+  const selId =
+    key === "shades"
+      ? $("posterShadesLogo")?.value
+      : key === "solo"
+      ? $("posterSoloLogo")?.value
+      : $("posterVenueLogo")?.value;
+  const obj = logos.find((l) => l.id === selId);
+  return obj ? loadImg(obj.dataUrl) : null;
+}
+
+if ($("btnRemoveBg")) {
+  $("btnRemoveBg").addEventListener("click", async () => {
+    const key = $("bgRemoveTarget")?.value || "shades";
+    const srcImg = await getPosterImageForKey(key);
+    if (!srcImg) {
+      alert("No image found for that target yet. Upload or select an image/logo first.");
+      return;
+    }
+    try {
+      const tol = Number($("bgRemoveTolerance")?.value || 45);
+      bgRemovedOverrides[key] = await removeSolidBackground(srcImg, tol);
+      renderPosterCanvas(false);
+    } catch (err) {
+      alert("Background removal failed (image may be blocked by CORS): " + err.message);
+    }
+  });
+}
+
+if ($("btnRestoreBg")) {
+  $("btnRestoreBg").addEventListener("click", () => {
+    const key = $("bgRemoveTarget")?.value || "shades";
+    delete bgRemovedOverrides[key];
+    renderPosterCanvas(false);
+  });
+}
+
+if ($("posterCanvas")) {
+  $("posterCanvas").addEventListener("wheel", (ev) => {
+    ev.preventDefault();
+    const key = $("posterLayerSelect").value;
+    const step = ev.deltaY < 0 ? 0.05 : -0.05;
+    layerState[key].scale = Math.max(0.2, Math.min(2.5, Number((layerState[key].scale + step).toFixed(2))));
+    syncLayerSliders();
+    renderPosterCanvas(true);
+  }, { passive: false });
+}
