@@ -1495,7 +1495,7 @@ if (bgImg) {
   ctx.drawImage(bgImg, (canvas.width - w) / 2 + bgSt.x, (canvas.height - h) / 2 + bgSt.y, w, h);
   ctx.restore();
 }
-```
+
 
 // Dark overlay
   const ov = Number($("posterOverlay").value || 0.45);
@@ -1581,11 +1581,11 @@ if (bgImg) {
   // Entry price pill badge controlled by layerState.entry
   if (entryBadge) {
     const st = layerState.entry;
-    const fSize = Math.max(12, Math.round(28 * st.scale));
+   const fSize = Math.max(12, Math.round(28 * st.scale));
     ctx.save();
     ctx.globalAlpha = st.opacity;
     ctx.shadowBlur = 0;
-    ctx.font = `900 ${fSize}px ${font}`;
+    ctx.font = "900 " + fSize + "px " + font;
     const bw = Math.max(200 * st.scale, ctx.measureText(entryBadge).width + 56 * st.scale);
     const bh = 56 * st.scale;
     const bx = (canvas.width - bw) / 2 + st.x;
