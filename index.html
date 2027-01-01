@@ -602,41 +602,15 @@
             </div>
           </div>
 
-          <!-- REMOVE BACKGROUND FOR SELECTED IMAGE / LOGO -->
-          <div class="layer-box">
-            <label style="margin:0 0 6px;color:var(--gold)">Remove Background (Selected Image / Logo)</label>
-            <div class="grid-2" style="align-items:end">
-              <div>
-                <label>Target</label>
-                <select id="bgRemoveTarget">
-                  <option value="shades">The Shades Logo</option>
-                  <option value="solo">Solo Act Logo</option>
-                  <option value="venue">Venue Logo</option>
-                  <option value="extra">Extra Image</option>
-                  <option value="bg">Background Photo</option>
-                </select>
-              </div>
-              <div>
-                <label>Tolerance <span id="valBgTol" class="muted">45</span></label>
-                <input type="range" id="bgRemoveTolerance" min="10" max="120" step="5" value="45" />
-              </div>
-            </div>
-            <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
-              <button type="button" id="btnRemoveBg" class="btn btn-outline btn-sm">Remove Background</button>
-              <button type="button" id="btnRestoreBg" class="btn btn-ghost btn-sm">Restore Original</button>
-            </div>
-          </div>
-
-          <div class="grid-2">
-            <div>
-              <label>Dark Overlay</label>
-              <input type="range" id="posterOverlay" min="0" max="0.85" step="0.05" value="0.45" />
-            </div>
-            <div>
-              <label>BG Blur</label>
-              <input type="range" id="posterBgBlur" min="0" max="12" step="1" value="0" />
-            </div>
-          </div>
+     <div class="bg-remove-link-box" style="margin: 12px 0; padding: 10px 12px; border: 1px solid rgba(255,255,255,0.12); border-radius: 8px; background: rgba(15,23,42,0.6);">
+  <a href="https://www.removingbackground.io/" target="_blank" rel="noopener noreferrer"
+     style="display: inline-block; width: 100%; text-align: center; padding: 8px 12px; background: #f59e0b; color: #0f172a; font-weight: 700; border-radius: 6px; text-decoration: none;">
+    Open Background Remover Tool ↗
+  </a>
+  <p style="margin: 6px 0 0; font-size: 11px; color: #94a3b8; text-align: center;">
+    Opens in a new tab — download your transparent PNG and upload it above.
+  </p>
+</div>
 
           <!-- LOGOS -->
           <label>The Shades Logo</label>
