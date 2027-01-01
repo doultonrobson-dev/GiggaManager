@@ -1432,7 +1432,7 @@ function drawLayerImg(ctx, img, baseCenterX, baseCenterY, baseW, stateKey) {
   ctx.drawImage(img, baseCenterX - w / 2 + st.x, baseCenterY - h / 2 + st.y, w, h);
   ctx.restore();
 }
-
+const lastBoxes = {};
 function drawLayerText(ctx, text, x, y, baseSize, fontFamily, weight, color, maxW, useOutline, stateKey) {
   if (!text || !text.trim()) return y;
   const st = layerState[stateKey];
