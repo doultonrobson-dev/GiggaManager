@@ -245,7 +245,7 @@ function listenBandData() {
     updateAlerts();
   });
 
-  unsubVenues = onSnapshot(query(collection(db, "venues"), orderBy("name", "asc")), (snap) => {
+  unsubVenues = onSnapshot(collection(db, "venues"), orderBy("name", "asc"), (snap) => {
     venues = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
     renderVenues();
   });
@@ -931,12 +931,8 @@ function getInvoiceMeta(gig) {
   const accHolder = appSettings.accHolder || "DG Robson";
   const accNum = appSettings.accNum || "16295 12549";
   const stamp = isCompleted ? "PAID IN FULL" : (dep > 0 && depPaid) ? "DEPOSIT PAID" : "";
-  const detailsText = [
-    gig.date || "",
-    gig.startTime ? `${gig.startTime}${gig.duration ? " (" + gig.duration + ")" : ""}` : gig.duration || "",
-    [gig.venue, gig.area].filter(Boolean).join(", ")
-  ].filter(Boolean).join(" • ");
-  return { invNum, fee, dep, depPaid, isCompleted, bal, docType, perkNote, address, bank, accHolder, accNum, stamp, detailsText };
+  const setsText = gig.duration || "Standard Sets";
+  return { invNum, fee, dep, depPaid, isCompleted, bal, docType, perkNote, address, bank, accHolder, accNum, stamp, setsText };
 }
 
 function renderInvoicePreview() {
@@ -971,9 +967,8 @@ function renderInvoicePreview() {
       </div>
       <div style="text-align:right">
         <strong>PERFORMANCE DETAILS:</strong><br/>
-        Act: ${gig.act === "The Shades" ? "The Shades (Duo)" : `The Shades Presents: ${gig.act}`}<br/>
         Date: ${gig.date}<br/>
-        Time: ${gig.startTime || "TBD"} (${gig.duration || "Standard Sets"})
+        Time: ${gig.startTime || "TBD"}
       </div>
     </div>
 
@@ -984,7 +979,7 @@ function renderInvoicePreview() {
       <tbody>
         <tr>
           <td>Live Musical Performance — <strong>${gig.act}</strong></td>
-          <td>${m.detailsText}</td>
+          <td>${m.setsText}</td>
           <td>${fmtZAR(m.fee)}</td>
         </tr>
         ${m.perkNote ? `<tr><td>Additional / Perks / Rider</td><td>${m.perkNote}</td><td>Included</td></tr>` : ""}
@@ -1064,9 +1059,8 @@ async function buildStyledInvoiceCanvas() {
   ctx.font = "bold 18px sans-serif";
   ctx.fillText("PERFORMANCE DETAILS", 950, 275);
   ctx.font = "21px sans-serif";
-  ctx.fillText(`Act: ${gig.act}`, 950, 310);
-  ctx.fillText(`Date: ${gig.date}`, 950, 342);
-  ctx.fillText(`Time: ${gig.startTime || "TBD"} (${gig.duration || "Standard"})`, 950, 374);
+  ctx.fillText(`Date: ${gig.date}`, 950, 310);
+  ctx.fillText(`Time: ${gig.startTime || "TBD"}`, 950, 342);
 
   ctx.textAlign = "left";
   ctx.fillStyle = "#f1f5f9";
@@ -1077,15 +1071,14 @@ async function buildStyledInvoiceCanvas() {
   ctx.fillStyle = "#0f172a";
   ctx.font = "bold 20px sans-serif";
   ctx.fillText("Description", 70, 463);
-  ctx.fillText("Details", 390, 463);
+  ctx.fillText("Details", 450, 463);
   ctx.textAlign = "right";
   ctx.fillText("Amount (ZAR)", 930, 463);
 
   ctx.textAlign = "left";
   ctx.font = "21px sans-serif";
   ctx.fillText(`Live Performance — ${gig.act}`, 70, 522);
-  ctx.font = "18px sans-serif";
-  ctx.fillText(m.detailsText.slice(0, 42), 390, 522);
+  ctx.fillText(m.setsText, 450, 522);
   ctx.textAlign = "right";
   ctx.font = "bold 22px sans-serif";
   ctx.fillText(fmtZAR(m.fee), 930, 522);
@@ -1094,7 +1087,7 @@ async function buildStyledInvoiceCanvas() {
     ctx.textAlign = "left";
     ctx.font = "20px sans-serif";
     ctx.fillText("Additional / Perks", 70, 582);
-    ctx.fillText(m.perkNote, 390, 582);
+    ctx.fillText(m.perkNote, 450, 582);
     ctx.textAlign = "right";
     ctx.fillText("Included", 930, 582);
   }
@@ -1163,8 +1156,8 @@ $("btnCopyInvoiceWa").addEventListener("click", () => {
   const msg = [
     `*${m.docType}*`,
     `Ref: ${m.invNum}`,
-    `Act: ${gig.act}`,
     `Date: ${gig.date} ${gig.startTime ? "@ " + gig.startTime : ""}`,
+    `Details: ${m.setsText}`,
     `Venue: ${gig.venue} (${gig.area})`,
     `Total Fee: ${fmtZAR(m.fee)}`,
     m.dep > 0 ? `Deposit (${m.depPaid ? "PAID" : "Required"}): ${fmtZAR(m.dep)}` : "",
@@ -1254,17 +1247,21 @@ $("settingsForm").addEventListener("submit", async (e) => {
   alert("Invoice & business settings saved!");
 });
 
-// 60-SECOND POSTER STUDIO (MULTI-IMAGE, X/Y/SCALE AXES, FONTS & COLORS)
+// 60-SECOND POSTER STUDIO (ONE UNIFIED X/Y/SIZE/OPACITY SET FOR EVERY TEXT & IMAGE)
 let posterBgImg = null;
 let posterExtraImg = null;
 let currentPosterGig = null;
 
-const layerState = {
-  shades: { x: 0, y: 0, scale: 1, opacity: 1 },
-  solo: { x: 0, y: 0, scale: 1, opacity: 1 },
-  venue: { x: 0, y: 0, scale: 1, opacity: 1 },
-  extra: { x: 0, y: 0, scale: 1, opacity: 1 }
-};
+const LAYER_KEYS = [
+  "bg", "extra", "shades", "solo", "venue",
+  "presents", "headline", "liveTag", "entry", "venueText", "dateText", "tagline"
+];
+
+const layerState = {};
+function resetAllLayers() {
+  LAYER_KEYS.forEach((k) => { layerState[k] = { x: 0, y: 0, scale: 1, opacity: 1 }; });
+}
+resetAllLayers();
 
 function syncLayerSliders() {
   const key = $("posterLayerSelect").value;
@@ -1337,14 +1334,13 @@ function openPosterModal(gig) {
   $("posterDateText").value = `${niceDate}${gig.startTime ? " • " + gig.startTime : ""}`;
   $("posterTagline").value = `LIVE MUSIC • BOOKINGS: ${appSettings.phone || ""}`;
   $("posterEntryBadge").value = "";
-  $("posterPanX").value = 0;
-  $("posterPanY").value = 0;
   $("posterBgBlur").value = 0;
   $("posterFrame").value = "solid";
   $("showPresents").checked = isSolo;
   $("showLiveTag").checked = !isSolo;
 
-  Object.keys(layerState).forEach((k) => { layerState[k] = { x: 0, y: 0, scale: 1, opacity: 1 }; });
+  resetAllLayers();
+  $("posterLayerSelect").value = "bg";
   syncLayerSliders();
 
   posterBgImg = null;
@@ -1359,7 +1355,12 @@ $("posterBgUpload").addEventListener("change", (e) => {
   const reader = new FileReader();
   reader.onload = (ev) => {
     const img = new Image();
-    img.onload = () => { posterBgImg = img; renderPosterCanvas(); };
+    img.onload = () => {
+      posterBgImg = img;
+      $("posterLayerSelect").value = "bg";
+      syncLayerSliders();
+      renderPosterCanvas();
+    };
     img.src = ev.target.result;
   };
   reader.readAsDataURL(file);
@@ -1385,7 +1386,7 @@ $("posterExtraUpload").addEventListener("change", (e) => {
 [
   "posterFormat", "posterTemplate", "posterAccent", "posterFrame", "posterEntryBadge",
   "posterShadesLogo", "posterSoloLogo", "posterVenueLogo",
-  "posterZoom", "posterPanX", "posterPanY", "posterOverlay", "posterBgBlur",
+  "posterOverlay", "posterBgBlur",
   "showPresents", "showLiveTag", "posterTextOutline", "posterFont",
   "posterHeadlineColor", "posterSubColor",
   "posterHeadline", "posterVenueText", "posterDateText", "posterTagline"
@@ -1433,14 +1434,23 @@ function drawLayerImg(ctx, img, baseCenterX, baseCenterY, baseW, stateKey) {
   ctx.restore();
 }
 
-function drawStyledText(ctx, text, x, y, maxW, lineH, useOutline) {
+function drawLayerText(ctx, text, x, y, baseSize, fontFamily, weight, color, maxW, useOutline, stateKey) {
   if (!text || !text.trim()) return y;
+  const st = layerState[stateKey];
+  const fontSize = Math.max(10, Math.round(baseSize * st.scale));
+  const lineH = Math.round(fontSize * 1.12);
+  ctx.save();
+  ctx.globalAlpha = st.opacity;
+  ctx.fillStyle = color;
+  ctx.font = `${weight} ${fontSize}px ${fontFamily}`;
   if (useOutline) {
     ctx.strokeStyle = "#000000";
-    ctx.lineWidth = 6;
-    ctx.strokeText(text, x, y);
+    ctx.lineWidth = Math.max(3, Math.round(fontSize * 0.08));
+    ctx.strokeText(text, x + st.x, y + st.y);
   }
-  return wrapText(ctx, text, x, y, maxW, lineH);
+  const endY = wrapText(ctx, text, x + st.x, y + st.y, maxW, lineH);
+  ctx.restore();
+  return endY;
 }
 
 async function renderPosterCanvas() {
@@ -1463,17 +1473,16 @@ async function renderPosterCanvas() {
   ctx.fillStyle = "#0f172a";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-  // Background image with Zoom + Pan X/Y + Blur
+  // Background image controlled by layerState.bg
   if (posterBgImg) {
-    const zoom = Number($("posterZoom").value || 1);
-    const panX = Number($("posterPanX").value || 0);
-    const panY = Number($("posterPanY").value || 0);
-    const scale = Math.max(canvas.width / posterBgImg.width, canvas.height / posterBgImg.height) * zoom;
+    const bgSt = layerState.bg;
+    const scale = Math.max(canvas.width / posterBgImg.width, canvas.height / posterBgImg.height) * bgSt.scale;
     const w = posterBgImg.width * scale;
     const h = posterBgImg.height * scale;
     ctx.save();
+    ctx.globalAlpha = bgSt.opacity;
     if (bgBlur > 0) ctx.filter = `blur(${bgBlur}px)`;
-    ctx.drawImage(posterBgImg, (canvas.width - w) / 2 + panX, (canvas.height - h) / 2 + panY, w, h);
+    ctx.drawImage(posterBgImg, (canvas.width - w) / 2 + bgSt.x, (canvas.height - h) / 2 + bgSt.y, w, h);
     ctx.restore();
   }
 
@@ -1486,7 +1495,7 @@ async function renderPosterCanvas() {
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-  // Extra layered image (maneuverable via X/Y/Size/Opacity)
+  // Extra image layer
   if (posterExtraImg) {
     drawLayerImg(ctx, posterExtraImg, canvas.width / 2, canvas.height / 2, 420, "extra");
   }
@@ -1535,12 +1544,10 @@ async function renderPosterCanvas() {
 
   const topY = tpl === "split" ? 130 : 120;
   if ($("showPresents").checked) {
-    ctx.fillStyle = accent;
-    ctx.font = `bold 28px ${font}`;
-    drawStyledText(ctx, "THE SHADES PRESENTS", canvas.width / 2, topY, 920, 34, useOutline);
+    drawLayerText(ctx, "THE SHADES PRESENTS", canvas.width / 2, topY, 28, font, "bold", accent, 920, useOutline, "presents");
   }
 
-  // Logos with independent X/Y/Scale/Opacity
+  // Logos controlled by layerState
   if (shadesImg) {
     drawLayerImg(ctx, shadesImg, canvas.width / 2, isSolo ? topY + 85 : topY + 130, isSolo ? 190 : 440, "shades");
   }
@@ -1554,50 +1561,46 @@ async function renderPosterCanvas() {
   // Headline text (blank = hidden)
   const headlineText = $("posterHeadline").value.trim();
   if (headlineText && !(isSolo && soloImg)) {
-    ctx.fillStyle = headlineColor;
-    ctx.font = `900 84px ${font}`;
-    drawStyledText(ctx, headlineText, canvas.width / 2, topY + 290, 920, 90, useOutline);
+    drawLayerText(ctx, headlineText, canvas.width / 2, topY + 290, 84, font, "900", headlineColor, 920, useOutline, "headline");
   }
 
   if ($("showLiveTag").checked) {
-    ctx.fillStyle = "#ffffff";
-    ctx.font = `bold 34px ${font}`;
-    drawStyledText(ctx, "LIVE IN CONCERT", canvas.width / 2, topY + 370, 920, 40, useOutline);
+    drawLayerText(ctx, "LIVE IN CONCERT", canvas.width / 2, topY + 370, 34, font, "bold", "#ffffff", 920, useOutline, "liveTag");
   }
 
-  // Optional entry price pill badge
+  // Entry price pill badge controlled by layerState.entry
   if (entryBadge) {
+    const st = layerState.entry;
+    const fSize = Math.max(12, Math.round(28 * st.scale));
+    ctx.save();
+    ctx.globalAlpha = st.opacity;
     ctx.shadowBlur = 0;
-    ctx.font = `900 28px ${font}`;
-    const bw = Math.max(240, ctx.measureText(entryBadge).width + 56);
+    ctx.font = `900 ${fSize}px ${font}`;
+    const bw = Math.max(200 * st.scale, ctx.measureText(entryBadge).width + 56 * st.scale);
+    const bh = 56 * st.scale;
+    const bx = (canvas.width - bw) / 2 + st.x;
+    const by = canvas.height - 430 + st.y;
     ctx.fillStyle = accent;
-    ctx.fillRect((canvas.width - bw) / 2, canvas.height - 430, bw, 56);
+    ctx.fillRect(bx, by, bw, bh);
     ctx.fillStyle = "#090d16";
-    ctx.fillText(entryBadge, canvas.width / 2, canvas.height - 392);
-    ctx.shadowBlur = 12;
+    ctx.fillText(entryBadge, canvas.width / 2 + st.x, by + bh * 0.68);
+    ctx.restore();
   }
 
-  // Venue, Date & Tagline (blank = hidden)
-  let lastY = canvas.height - 290;
+  // Venue, Date & Tagline text layers
   const venueText = $("posterVenueText").value.trim();
   if (venueText) {
-    ctx.fillStyle = subColor;
-    ctx.font = `900 46px ${font}`;
-    lastY = drawStyledText(ctx, venueText.toUpperCase(), canvas.width / 2, lastY, 920, 52, useOutline);
+    drawLayerText(ctx, venueText.toUpperCase(), canvas.width / 2, canvas.height - 290, 46, font, "900", subColor, 920, useOutline, "venueText");
   }
 
   const dateText = $("posterDateText").value.trim();
   if (dateText) {
-    ctx.fillStyle = "#ffffff";
-    ctx.font = `bold 36px ${font}`;
-    drawStyledText(ctx, dateText, canvas.width / 2, lastY + 62, 920, 42, useOutline);
+    drawLayerText(ctx, dateText, canvas.width / 2, canvas.height - 210, 36, font, "bold", "#ffffff", 920, useOutline, "dateText");
   }
 
   const tagText = $("posterTagline").value.trim();
   if (tagText) {
-    ctx.fillStyle = "#cbd5e1";
-    ctx.font = `bold 26px ${font}`;
-    drawStyledText(ctx, tagText, canvas.width / 2, canvas.height - 88, 920, 32, useOutline);
+    drawLayerText(ctx, tagText, canvas.width / 2, canvas.height - 88, 26, font, "bold", "#cbd5e1", 920, useOutline, "tagline");
   }
   ctx.shadowBlur = 0;
 }
