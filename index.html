@@ -5,6 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0f172a" />
   <title>The Shades | Gig & Production Hub</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Permanent+Marker&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
   <link rel="manifest" href="manifest.json" />
 </head>
@@ -435,7 +438,7 @@
     </div>
   </div>
 
-  <!-- MODAL 3: AUTO-FILL QUOTE / CONFIRMATION / ZAR INVOICE -->
+  <!-- MODAL 3: MANUALLY EDITABLE QUOTE / CONFIRMATION / ZAR INVOICE -->
   <div id="invoiceModal" class="modal hidden">
     <div class="modal-content modal-lg">
       <div class="modal-header">
@@ -443,7 +446,7 @@
         <button class="btn-close" data-close="invoiceModal">&times;</button>
       </div>
 
-      <div class="grid-3" style="margin-bottom:12px">
+      <div class="grid-3" style="margin-bottom:8px">
         <div>
           <label>Document Type</label>
           <select id="invDocType">
@@ -462,6 +465,10 @@
         </div>
       </div>
 
+      <p class="muted" style="font-size:0.78rem;margin-bottom:8px">
+        Tap <strong>any text or number</strong> on the invoice below to edit it manually before printing or downloading PNG.
+      </p>
+
       <div id="invoicePrintable" class="invoice-paper"></div>
 
       <div class="modal-actions">
@@ -473,15 +480,76 @@
     </div>
   </div>
 
-  <!-- MODAL 4: 60-SECOND POSTER STUDIO ("THE SHADES PRESENTS...") -->
+  <!-- MODAL 4: 60-SECOND POSTER STUDIO (STICKY SIDE-BY-SIDE CANVAS + DRAG/SNAP) -->
   <div id="posterModal" class="modal hidden">
-    <div class="modal-content modal-lg">
+    <div class="modal-content modal-xl">
       <div class="modal-header">
         <h3>Poster Studio ("The Shades Presents...")</h3>
         <button class="btn-close" data-close="posterModal">&times;</button>
       </div>
-      <div class="grid-2">
-        <div class="stack-form">
+
+      <div class="poster-studio-layout">
+        <!-- STICKY LEFT/TOP PREVIEW + UNIFIED AXIS CONTROLS (VISIBLE TOGETHER) -->
+        <div class="poster-preview-pane">
+          <canvas id="posterCanvas" class="poster-canvas"></canvas>
+
+          <div class="layer-box">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px">
+              <label style="margin:0;color:var(--gold)">Move / Resize (Drag or Slide)</label>
+              <button type="button" id="btnResetLayer" class="btn btn-ghost btn-sm" style="padding:2px 8px;font-size:0.72rem">Reset</button>
+            </div>
+            <select id="posterLayerSelect" style="margin-bottom:6px">
+              <option value="bg">Background Photo</option>
+              <option value="extra">Extra Image / Cutout</option>
+              <option value="shades">The Shades Logo</option>
+              <option value="solo">Solo Act Logo</option>
+              <option value="venue">Venue Logo</option>
+              <option value="presents">"THE SHADES PRESENTS" Text</option>
+              <option value="headline">Headline Text</option>
+              <option value="liveTag">"LIVE IN CONCERT" Text</option>
+              <option value="entry">Entry Badge</option>
+              <option value="venueText">Venue Line Text</option>
+              <option value="dateText">Date &amp; Time Text</option>
+              <option value="tagline">Bottom Tagline Text</option>
+            </select>
+
+            <div class="grid-2">
+              <div>
+                <label>X Axis <span id="valLayerX" class="muted">0</span></label>
+                <input type="range" id="layerX" min="-500" max="500" step="1" value="0" />
+              </div>
+              <div>
+                <label>Y Axis <span id="valLayerY" class="muted">0</span></label>
+                <input type="range" id="layerY" min="-700" max="700" step="1" value="0" />
+              </div>
+            </div>
+            <div class="grid-2">
+              <div>
+                <label>Size</label>
+                <input type="range" id="layerScale" min="0.2" max="2.5" step="0.05" value="1" />
+              </div>
+              <div>
+                <label>Opacity</label>
+                <input type="range" id="layerOpacity" min="0.1" max="1" step="0.05" value="1" />
+              </div>
+            </div>
+
+            <div class="toggle-row" style="margin-top:6px;justify-content:space-between;align-items:center">
+              <label><input type="checkbox" id="posterSnap" checked /> Magnetic Snap Guides</label>
+              <button type="button" id="btnCenterX" class="btn btn-ghost btn-sm" style="padding:2px 8px;font-size:0.72rem">Center X</button>
+              <button type="button" id="btnCenterY" class="btn btn-ghost btn-sm" style="padding:2px 8px;font-size:0.72rem">Center Y</button>
+            </div>
+          </div>
+
+          <div class="modal-actions" style="margin-top:8px">
+            <button type="button" id="btnDownloadPoster" class="btn btn-gold btn-sm">Download PNG</button>
+            <button type="button" id="btnSharePoster" class="btn btn-outline btn-sm">Share</button>
+            <button type="button" id="btnCopyCaption" class="btn btn-ghost btn-sm">Copy Caption</button>
+          </div>
+        </div>
+
+        <!-- RIGHT SIDE CONTROLS -->
+        <div class="stack-form poster-controls-pane">
           <div class="grid-2">
             <div>
               <label>Format</label>
@@ -534,6 +602,31 @@
             </div>
           </div>
 
+          <!-- REMOVE BACKGROUND FOR SELECTED IMAGE / LOGO -->
+          <div class="layer-box">
+            <label style="margin:0 0 6px;color:var(--gold)">Remove Background (Selected Image / Logo)</label>
+            <div class="grid-2" style="align-items:end">
+              <div>
+                <label>Target</label>
+                <select id="bgRemoveTarget">
+                  <option value="shades">The Shades Logo</option>
+                  <option value="solo">Solo Act Logo</option>
+                  <option value="venue">Venue Logo</option>
+                  <option value="extra">Extra Image</option>
+                  <option value="bg">Background Photo</option>
+                </select>
+              </div>
+              <div>
+                <label>Tolerance <span id="valBgTol" class="muted">45</span></label>
+                <input type="range" id="bgRemoveTolerance" min="10" max="120" step="5" value="45" />
+              </div>
+            </div>
+            <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
+              <button type="button" id="btnRemoveBg" class="btn btn-outline btn-sm">Remove Background</button>
+              <button type="button" id="btnRestoreBg" class="btn btn-ghost btn-sm">Restore Original</button>
+            </div>
+          </div>
+
           <div class="grid-2">
             <div>
               <label>Dark Overlay</label>
@@ -553,59 +646,18 @@
           <label>Venue Logo</label>
           <select id="posterVenueLogo"></select>
 
-          <!-- ONE UNIFIED SET OF AXES FOR EVERY IMAGE & TEXT -->
-          <div class="layer-box">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px">
-              <label style="margin:0;color:var(--gold)">Move / Resize Any Element</label>
-              <button type="button" id="btnResetLayer" class="btn btn-ghost btn-sm" style="padding:2px 8px;font-size:0.72rem">Reset</button>
-            </div>
-            <select id="posterLayerSelect" style="margin-bottom:8px">
-              <option value="bg">Background Photo</option>
-              <option value="extra">Extra Image / Cutout</option>
-              <option value="shades">The Shades Logo</option>
-              <option value="solo">Solo Act Logo</option>
-              <option value="venue">Venue Logo</option>
-              <option value="presents">"THE SHADES PRESENTS" Text</option>
-              <option value="headline">Headline Text</option>
-              <option value="liveTag">"LIVE IN CONCERT" Text</option>
-              <option value="entry">Entry Badge</option>
-              <option value="venueText">Venue Line Text</option>
-              <option value="dateText">Date &amp; Time Text</option>
-              <option value="tagline">Bottom Tagline Text</option>
-            </select>
-            <div class="grid-2">
-              <div>
-                <label>X Axis</label>
-                <input type="range" id="layerX" min="-500" max="500" step="5" value="0" />
-              </div>
-              <div>
-                <label>Y Axis</label>
-                <input type="range" id="layerY" min="-700" max="700" step="5" value="0" />
-              </div>
-            </div>
-            <div class="grid-2">
-              <div>
-                <label>Size</label>
-                <input type="range" id="layerScale" min="0.2" max="2.5" step="0.05" value="1" />
-              </div>
-              <div>
-                <label>Opacity</label>
-                <input type="range" id="layerOpacity" min="0.1" max="1" step="0.05" value="1" />
-              </div>
-            </div>
-          </div>
-
           <!-- TEXT VISIBILITY & STYLING -->
           <div class="toggle-row">
             <label><input type="checkbox" id="showPresents" checked /> "THE SHADES PRESENTS"</label>
             <label><input type="checkbox" id="showLiveTag" checked /> "LIVE IN CONCERT"</label>
-            <label><input type="checkbox" id="posterTextOutline" /> Text Outline</label>
+            <label><input type="checkbox" id="posterTextOutline" checked /> Text Outline</label>
           </div>
 
           <div class="grid-2">
             <div>
               <label>Font Style</label>
               <select id="posterFont">
+                <option value="'Permanent Marker', Impact, sans-serif">Shades Brush (Logo Style)</option>
                 <option value="sans-serif">Modern Sans</option>
                 <option value="Impact, sans-serif">Impact / Bold Rock</option>
                 <option value="Georgia, serif">Classic Serif</option>
@@ -638,16 +690,6 @@
           <input type="text" id="posterDateText" />
           <label>Bottom Tagline (leave blank to hide)</label>
           <input type="text" id="posterTagline" />
-
-          <div class="modal-actions" style="margin-top:6px">
-            <button type="button" id="btnDownloadPoster" class="btn btn-gold">Download PNG</button>
-            <button type="button" id="btnSharePoster" class="btn btn-outline">Share</button>
-            <button type="button" id="btnCopyCaption" class="btn btn-ghost">Copy Caption</button>
-          </div>
-        </div>
-
-        <div style="text-align:center">
-          <canvas id="posterCanvas" style="max-width:100%;border-radius:8px;border:1px solid var(--border)"></canvas>
         </div>
       </div>
     </div>
