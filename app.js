@@ -1506,9 +1506,10 @@ if (bgImg) {
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   // Extra image layer
-  if (posterExtraImg) {
-    drawLayerImg(ctx, posterExtraImg, canvas.width / 2, canvas.height / 2, 420, "extra");
-  }
+const extraToDraw = bgRemovedOverrides.extra || posterExtraImg;
+if (extraToDraw) {
+  drawLayerImg(ctx, extraToDraw, canvas.width / 2, canvas.height / 2, 420, "extra");
+}
 
   // Outer Frame
   if (frame === "solid") {
@@ -1558,14 +1559,18 @@ if (bgImg) {
   }
 
   // Logos controlled by layerState
-  if (shadesImg) {
-    drawLayerImg(ctx, shadesImg, canvas.width / 2, isSolo ? topY + 85 : topY + 130, isSolo ? 190 : 440, "shades");
+  const shadesToDraw = bgRemovedOverrides.shades || shadesImg;
+  const soloToDraw = bgRemovedOverrides.solo || soloImg;
+  const venueToDraw = bgRemovedOverrides.venue || venueImg;
+
+  if (shadesToDraw) {
+    drawLayerImg(ctx, shadesToDraw, canvas.width / 2, isSolo ? topY + 85 : topY + 130, isSolo ? 190 : 440, "shades");
   }
-  if (isSolo && soloImg) {
-    drawLayerImg(ctx, soloImg, canvas.width / 2, topY + 260, 440, "solo");
+  if (isSolo && soloToDraw) {
+    drawLayerImg(ctx, soloToDraw, canvas.width / 2, topY + 260, 440, "solo");
   }
-  if (venueImg) {
-    drawLayerImg(ctx, venueImg, canvas.width / 2, canvas.height - 500, 210, "venue");
+  if (venueToDraw) {
+    drawLayerImg(ctx, venueToDraw, canvas.width / 2, canvas.height - 500, 210, "venue");
   }
 
   // Headline text (blank = hidden)
