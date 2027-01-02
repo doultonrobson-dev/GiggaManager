@@ -1559,7 +1559,9 @@ if (extraToDraw) {
   }
 
   // Logos controlled by layerStat
-
+const shadesToDraw = shadesImg;
+   const soloToDraw = soloImg;
+   const venueToDraw = venueImg;
   if (shadesToDraw) {
     drawLayerImg(ctx, shadesToDraw, canvas.width / 2, isSolo ? topY + 85 : topY + 130, isSolo ? 190 : 440, "shades");
   }
