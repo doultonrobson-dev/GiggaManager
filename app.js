@@ -1483,7 +1483,7 @@ async function renderPosterCanvas() {
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
   // Background image controlled by layerState.bg
-  const bgImg = bgRemovedOverrides.bg || posterBgImg;
+ const bgImg = posterBgImg;
 if (bgImg) {
   const bgSt = layerState.bg;
   const scale = Math.max(canvas.width / bgImg.width, canvas.height / bgImg.height) * bgSt.scale;
@@ -1506,7 +1506,7 @@ if (bgImg) {
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   // Extra image layer
-const extraToDraw = bgRemovedOverrides.extra || posterExtraImg;
+const extraToDraw = posterExtraImg;
 if (extraToDraw) {
   drawLayerImg(ctx, extraToDraw, canvas.width / 2, canvas.height / 2, 420, "extra");
 }
@@ -1558,10 +1558,7 @@ if (extraToDraw) {
     drawLayerText(ctx, "THE SHADES PRESENTS", canvas.width / 2, topY, 28, font, "bold", accent, 920, useOutline, "presents");
   }
 
-  // Logos controlled by layerState
-  const shadesToDraw = bgRemovedOverrides.shades || shadesImg;
-  const soloToDraw = bgRemovedOverrides.solo || soloImg;
-  const venueToDraw = bgRemovedOverrides.venue || venueImg;
+  // Logos controlled by layerStat
 
   if (shadesToDraw) {
     drawLayerImg(ctx, shadesToDraw, canvas.width / 2, isSolo ? topY + 85 : topY + 130, isSolo ? 190 : 440, "shades");
