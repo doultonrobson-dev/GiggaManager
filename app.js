@@ -1473,7 +1473,7 @@ async function renderPosterCanvas() {
   const subColor = $("posterSubColor").value || accent;
   const useOutline = $("posterTextOutline").checked;
   const entryBadge = $("posterEntryBadge").value.trim().toUpperCase();
-  const bgBlur = Number($("posterBgBlur").value || 0);
+  const bgBlur = Number($("posterBgBlur")?.value || 0);
 
   canvas.width = 1080;
   canvas.height = fmt === "square" ? 1080 : fmt === "story" ? 1920 : 1350;
