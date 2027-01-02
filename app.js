@@ -456,7 +456,41 @@ function renderPipeline() {
   el.innerHTML = filtered.map((g) => renderGigCardHTML(g)).join("");
   bindGigCardEvents(el);
 }
+buildGoogleCalendarUrl(g)
+function buildGoogleCalendarUrl(g) {
+  const statusTag = g.status && g.status !== "Booked" ? `[${g.status.toUpperCase()}] ` : "";
+  const title = `${statusTag}${g.act}: ${g.venue || "TBD"}`;
+  const details = [
+    `Act: ${g.act}`,
+    `Status: ${g.status || "Pending"}`,
+    g.client ? `Client: ${g.client}` : "",
+    g.phone ? `Phone: ${g.phone}` : "",
+    g.fee ? `Fee: ${fmtZAR(g.fee)}` : "",
+    g.notes || ""
+  ].filter(Boolean).join("\n");
 
+  const location = [g.venue, g.area].filter(Boolean).join(", ");
+  const dateCompact = (g.date || todayISO()).replace(/-/g, "");
+
+  let datesParam = `${dateCompact}/${dateCompact}`;
+  if (g.startTime && /^\d{2}:\d{2}/.test(g.startTime)) {
+    const [hh, mm] = g.startTime.split(":").map(Number);
+    const startStr = `${dateCompact}T${String(hh).padStart(2, "0")}${String(mm).padStart(2, "0")}00`;
+    const endHour = (hh + 3) % 24;
+    const endStr = `${dateCompact}T${String(endHour).padStart(2, "0")}${String(mm).padStart(2, "0")}00`;
+    datesParam = `${startStr}/${endStr}`;
+  }
+
+  const params = new URLSearchParams({
+    action: "TEMPLATE",
+    text: title,
+    dates: datesParam,
+    details,
+    location
+  });
+
+  return `https://calendar.google.com/calendar/render?${params.toString()}`;
+}
 function renderGigCardHTML(g) {
   const today = todayISO();
   const isDue = g.followUpDate && g.followUpDate <= today && !["Booked", "Completed", "Cancelled"].includes(g.status);
@@ -483,6 +517,7 @@ function renderGigCardHTML(g) {
       </div>
       ${g.notes ? `<div class="card-meta">${g.notes.slice(0, 140)}${g.notes.length > 140 ? "..." : ""}</div>` : ""}
       <div class="card-actions">
+      <a class="btn btn-outline btn-sm" href="${buildGoogleCalendarUrl(g)}" target="_blank" rel="noopener">Add to Cal</a>
         <button class="btn btn-gold btn-sm" data-edit-gig="${g.id}">Open / Edit</button>
         ${waNum ? `<a class="btn btn-ghost btn-sm" href="https://wa.me/${waNum}" target="_blank">WhatsApp</a>` : ""}
         ${g.phone ? `<a class="btn btn-ghost btn-sm" href="tel:${g.phone}">Call</a>` : ""}
