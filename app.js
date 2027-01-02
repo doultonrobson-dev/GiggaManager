@@ -1334,8 +1334,6 @@ function openPosterModal(gig) {
   $("posterDateText").value = `${niceDate}${gig.startTime ? " • " + gig.startTime : ""}`;
   $("posterTagline").value = `LIVE MUSIC • BOOKINGS: ${appSettings.phone || ""}`;
   $("posterEntryBadge").value = "";
-  $("posterBgBlur").value = 0;
-  $("posterFrame").value = "solid";
   $("showPresents").checked = isSolo;
   $("showLiveTag").checked = !isSolo;
 
@@ -1391,8 +1389,10 @@ $("posterExtraUpload").addEventListener("change", (e) => {
   "posterHeadlineColor", "posterSubColor",
   "posterHeadline", "posterVenueText", "posterDateText", "posterTagline"
 ].forEach((id) => {
-  $(id).addEventListener("input", renderPosterCanvas);
-  $(id).addEventListener("change", renderPosterCanvas);
+  const el = $(id);
+  if (!el) return;
+  el.addEventListener("input", renderPosterCanvas);
+  el.addEventListener("change", renderPosterCanvas);
 });
 
 function loadImg(src) {   
