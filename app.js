@@ -1498,7 +1498,7 @@ if (bgImg) {
 
 
 // Dark overlay
-  const ov = Number($("posterOverlay").value || 0.45);
+  const ov = Number($("posterOverlay")?.value || 0.45);
   const grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
   grad.addColorStop(0, "rgba(9,13,22," + Math.min(0.95, ov + 0.15) + ")");
   grad.addColorStop(0.5, "rgba(9,13,22," + (ov * 0.65) + ")");
