@@ -456,7 +456,6 @@ function renderPipeline() {
   el.innerHTML = filtered.map((g) => renderGigCardHTML(g)).join("");
   bindGigCardEvents(el);
 }
-buildGoogleCalendarUrl(g)
 function buildGoogleCalendarUrl(g) {
   const statusTag = g.status && g.status !== "Booked" ? `[${g.status.toUpperCase()}] ` : "";
   const title = `${statusTag}${g.act}: ${g.venue || "TBD"}`;
